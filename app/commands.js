@@ -172,6 +172,31 @@ function local(input, language, platform = process.platform) {
     const arrow = /^按下?向([左右上下])[键鍵][。！.!]?$/.exec(input.trim());
     if (arrow) return { action: "press", text: arrows[arrow[1]] };
   }
+  if (/[\u0C00-\u0C7F]/.test(input)) {
+    const te = input
+      .trim()
+      .replace(/[.!?।]+$/u, "")
+      .replace(/\s+/g, " ");
+    if (/^(?:కిందకి స్క్రోల్(?: చెయ్యి| చేయి)?|స్క్రోల్ డౌన్(?: చెయ్యి| చేయి)?)$/.test(te))
+      return { action: "scroll", dy: 600 };
+    if (/^(?:పైకి స్క్రోల్(?: చెయ్యి| చేయి)?|స్క్రోల్ అప్(?: చెయ్యి| చేయి)?)$/.test(te))
+      return { action: "scroll", dy: -600 };
+    if (/^క్లిక్(?: చెయ్యి| చేయి)?$/.test(te)) return { action: "click" };
+    if (/^(?:గూగుల్ )?క్రోమ్ ఓపెన్(?: చెయ్యి| చేయి)?$/.test(te))
+      return { action: "open", text: "chrome" };
+    if (/^బ్రౌజర్ ఓపెన్(?: చెయ్యి| చేయి)?$/.test(te))
+      return { action: "open", text: "browser" };
+    if (/^నోట్ ?ప్యాడ్ ఓపెన్(?: చెయ్యి| చేయి)?$/.test(te))
+      return { action: "open", text: "notepad" };
+    if (/^కాలిక్యులేటర్ ఓపెన్(?: చెయ్యి| చేయి)?$/.test(te))
+      return { action: "open", text: "calculator" };
+    if (/^కాపీ(?: చెయ్యి| చేయి)?$/.test(te))
+      return { action: "press", text: "primary+c" };
+    if (/^పేస్ట్(?: చెయ్యి| చేయి)?$/.test(te))
+      return { action: "press", text: "primary+v" };
+    if (/^అన్డూ(?: చెయ్యి| చేయి)?$/.test(te))
+      return { action: "press", text: "primary+z" };
+  }
   const text = spoken(input);
   // "Open up Safari", "open the calculator app" and "open my pictures folder".
   const open =

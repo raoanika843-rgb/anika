@@ -1114,17 +1114,30 @@ const korean = {
   "Starts listening whenever Anika opens. Streaming to OpenAI costs money.":
     "Anika가 열릴 때마다 듣기를 시작합니다. OpenAI 스트리밍은 비용이 발생합니다.",
   "Reply voice": "답변 음성",
-  "Used when Anika speaks replies through OpenAI Realtime.":
-    "Anika가 OpenAI Realtime으로 음성 답변할 때 사용됩니다.",
+  "Used when Anika speaks replies through OpenAI Realtime or Gemini Live.":
+    "Anika가 OpenAI Realtime 또는 Gemini Live로 음성 답변할 때 사용됩니다.",
   Autonomy: "자율 실행",
   "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
     "결제, 삭제, 전송 또는 프로그램 실행 전에는 계속 확인합니다. Stop/Esc는 항상 작동합니다.",
   "Queue typed tasks": "입력한 작업 대기열 사용",
   "Typed requests wait their turn instead of replacing the current one.":
     "입력한 요청이 현재 작업을 덮어쓰지 않고 차례를 기다립니다.",
+  "Speed boost": "속도 부스트",
+  "Faster clicks, glide and parallel burst": "더 빠른 클릭, 이동 및 병렬 실행",
   "Parallel agents": "병렬 에이전트",
-  "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;":
-    "입력한 요청 앞에 /bg를 붙이면 커서를 차지하지 않고 병렬로 실행됩니다. 여러 작업은 ;;로 구분하세요.",
+  "Start a typed request with /bg (use ;; to split) or /team to launch coordinated @openai, @gemini, or @inkling agents.":
+    "입력한 요청 앞에 /bg(여러 작업은 ;;로 구분) 또는 /team을 붙여 @openai, @gemini, @inkling 에이전트를 실행하세요.",
+  Cursor: "커서",
+  "Jarvis HUD": "Jarvis HUD",
+  "Skydive-style glowing arc with live speech badge":
+    "실시간 음성 배지가 있는 빛나는 아크 커서",
+  "Living orb": "리빙 오브",
+  "Glowing emerald core with voice halo": "음성 헤일로가 있는 에메랄드 코어",
+  "Precision reticle": "정밀 레티클",
+  "Minimal tactical target lock": "미니멀 타깃 록 커서",
+  "Agent team started. Watch the Agents drawer.":
+    "에이전트 팀이 시작되었습니다. 에이전트 서랍을 확인하세요.",
+  "Check your Google API key.": "Google API 키를 확인하세요.",
   Parallel: "병렬",
   Desktop: "데스크톱",
   "{count} running": "{count}개 실행 중",
@@ -2203,17 +2216,30 @@ const simplifiedChinese = {
   "Starts listening whenever Anika opens. Streaming to OpenAI costs money.":
     "每次打开 Anika 时自动开始聆听。向 OpenAI 传输音频会产生费用。",
   "Reply voice": "回复语音",
-  "Used when Anika speaks replies through OpenAI Realtime.":
-    "Anika 通过 OpenAI Realtime 语音回复时使用。",
+  "Used when Anika speaks replies through OpenAI Realtime or Gemini Live.":
+    "Anika 通过 OpenAI Realtime 或 Gemini Live 语音回复时使用。",
   Autonomy: "自主模式",
   "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
     "付款、删除、发送或运行程序前仍会询问。Stop/Esc 始终可用。",
   "Queue typed tasks": "排队输入任务",
   "Typed requests wait their turn instead of replacing the current one.":
     "输入的请求会排队等待，而不是替换当前任务。",
+  "Speed boost": "速度增强",
+  "Faster clicks, glide and parallel burst": "更快的点击、滑动与并行突发执行",
   "Parallel agents": "并行智能体",
-  "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;":
-    "在输入请求前加上 /bg 即可在不占用光标的情况下并行运行。多个任务请用 ;; 分隔。",
+  "Start a typed request with /bg (use ;; to split) or /team to launch coordinated @openai, @gemini, or @inkling agents.":
+    "在输入请求前加上 /bg（多个任务用 ;; 分隔）或 /team，以启动协同的 @openai、@gemini 或 @inkling 智能体。",
+  Cursor: "光标",
+  "Jarvis HUD": "Jarvis HUD",
+  "Skydive-style glowing arc with live speech badge":
+    "带实时语音徽章的发光弧形光标",
+  "Living orb": "灵动光球",
+  "Glowing emerald core with voice halo": "带语音光环的翡翠核心",
+  "Precision reticle": "精密准星",
+  "Minimal tactical target lock": "极简战术目标锁定光标",
+  "Agent team started. Watch the Agents drawer.":
+    "智能体团队已启动，请查看智能体面板。",
+  "Check your Google API key.": "请检查你的 Google API 密钥。",
   Parallel: "并行",
   Desktop: "桌面",
   "{count} running": "{count} 个运行中",
@@ -3293,17 +3319,30 @@ const traditionalChinese = {
   "Starts listening whenever Anika opens. Streaming to OpenAI costs money.":
     "每次開啟 Anika 時自動開始聆聽。向 OpenAI 傳輸音訊會產生費用。",
   "Reply voice": "回覆語音",
-  "Used when Anika speaks replies through OpenAI Realtime.":
-    "Anika 透過 OpenAI Realtime 語音回覆時使用。",
+  "Used when Anika speaks replies through OpenAI Realtime or Gemini Live.":
+    "Anika 透過 OpenAI Realtime 或 Gemini Live 語音回覆時使用。",
   Autonomy: "自主模式",
   "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
     "付款、刪除、傳送或執行程式前仍會詢問。Stop/Esc 始終可用。",
   "Queue typed tasks": "排隊輸入任務",
   "Typed requests wait their turn instead of replacing the current one.":
     "輸入的請求會排隊等待，而不是取代目前的任務。",
+  "Speed boost": "速度增強",
+  "Faster clicks, glide and parallel burst": "更快的點擊、滑動與並行突發執行",
   "Parallel agents": "並行代理",
-  "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;":
-    "在輸入請求前加上 /bg 即可在不佔用游標的情況下並行執行。多個任務請用 ;; 分隔。",
+  "Start a typed request with /bg (use ;; to split) or /team to launch coordinated @openai, @gemini, or @inkling agents.":
+    "在輸入請求前加上 /bg（多個任務用 ;; 分隔）或 /team，以啟動協同的 @openai、@gemini 或 @inkling 代理。",
+  Cursor: "游標",
+  "Jarvis HUD": "Jarvis HUD",
+  "Skydive-style glowing arc with live speech badge":
+    "帶即時語音徽章的發光弧形游標",
+  "Living orb": "靈動光球",
+  "Glowing emerald core with voice halo": "帶語音光環的翡翠核心",
+  "Precision reticle": "精密準星",
+  "Minimal tactical target lock": "極簡戰術目標鎖定游標",
+  "Agent team started. Watch the Agents drawer.":
+    "代理團隊已啟動，請檢視代理面板。",
+  "Check your Google API key.": "請檢查你的 Google API 金鑰。",
   Parallel: "並行",
   Desktop: "桌面",
   "{count} running": "{count} 個執行中",

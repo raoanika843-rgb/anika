@@ -3,9 +3,14 @@ const assert = require("node:assert/strict");
 const { EventEmitter } = require("node:events");
 const { setTimeout: wait } = require("node:timers/promises");
 const { AsyncMutex, TaskQueue } = require("../app/task-queue");
+const { readFileSync } = require("node:fs");
+const { runInNewContext } = require("node:vm");
 const {
   ParallelManager,
   parseParallelCommand,
+  parseTeamCommand,
+  parseTeamPlan,
+  orchestrateTeam,
   createParallelRunner,
 } = require("../app/parallel-agents");
 const {
@@ -14,6 +19,9 @@ const {
 } = require("../app/sarathi-defaults");
 const { setOption } = require("../app/options");
 const { languageCode, whisperLanguage } = require("../app/languages");
+const { local } = require("../app/commands");
+const { google, router } = require("../app/gemini-wire");
+const { Gemini } = require("../app/gemini");
 const {
   pcm16Base64ToFloat32,
   shouldSendMicAudio,
@@ -436,4 +444,313 @@ test("createParallelRunner routes to OpenAI Responses API and Inkling OpenAI-com
   assert.equal(calls[1].body.model, "inkling-2-mini");
   assert.deepEqual(inklingProgress, ["Inkling ", "Inkling ok"]);
   assert.ok(openaiProgress.includes("OpenAI "));
+});
+
+test("cursorStyle and speedBoost defaults, validation, and fallback", () => {
+  const defaults = applySarathiDefaults({});
+  assert.equal(defaults.cursorStyle, "jarvis");
+  assert.equal(defaults.speedBoost, 2);
+
+  assert.equal(setOption({}, "cursorStyle", "orb").cursorStyle, "orb");
+  assert.equal(setOption({}, "cursorStyle", "reticle").cursorStyle, "reticle");
+  assert.throws(() => setOption({}, "cursorStyle", "triangle"));
+  assert.equal(
+    applySarathiDefaults({ cursorStyle: "bogus" }).cursorStyle,
+    "jarvis",
+  );
+
+  for (const v of [1, 2, 3, 5]) {
+    assert.equal(setOption({}, "speedBoost", v).speedBoost, v);
+  }
+  assert.throws(() => setOption({}, "speedBoost", 4));
+  assert.throws(() => setOption({}, "speedBoost", "2"));
+  assert.equal(applySarathiDefaults({ speedBoost: 99 }).speedBoost, 2);
+});
+
+test("overlay.js renders Jarvis HUD cursor styles, live cursor_hud, and tap while keeping single append", () => {
+  const listeners = {};
+  const elements = [];
+  const create = () => {
+    const hud = { hidden: true };
+    const text = { textContent: "" };
+    const classes = new Set();
+    return {
+      isConnected: true,
+      style: {},
+      innerHTML: "",
+      offsetWidth: 48,
+      offsetHeight: 48,
+      setAttribute() {},
+      replaceChildren() {},
+      classList: {
+        add: (c) => classes.add(c),
+        remove: (c) => classes.delete(c),
+        toggle: (c, on) => (on ? classes.add(c) : classes.delete(c)),
+        has: (c) => classes.has(c),
+      },
+      querySelector: (sel) =>
+        sel === ".cursor-hud" ? hud : sel === ".hud-text" ? text : null,
+      _hud: hud,
+      _text: text,
+      _classes: classes,
+    };
+  };
+  const document = {
+    documentElement: create(),
+    body: {
+      append: (el) => elements.push(el),
+      replaceChildren: () => (elements.length = 0),
+    },
+    createElement: create,
+    createElementNS: create,
+  };
+  const src = (name) => readFileSync(require.resolve("../app/" + name), "utf8");
+  runInNewContext(src("label.js") + "\n" + src("overlay.js"), {
+    navigator: { platform: "Win32" },
+    document,
+    innerWidth: 1280,
+    innerHeight: 720,
+    devicePixelRatio: 1,
+    sky: { on: (event, fn) => (listeners[event] = fn) },
+  });
+
+  listeners.mark({
+    action: "pointer",
+    x: 500,
+    y: 500,
+    style: "jarvis",
+    state: "acting",
+    caption: "Click",
+  });
+  assert.equal(elements.length, 1);
+  const el = elements[0];
+  assert.equal(el.style.transform, "translate(640px, 360px)");
+  assert.match(el.innerHTML, /arc-outer/);
+  assert.equal(el._hud.hidden, false);
+  assert.equal(el._text.textContent, "Click");
+
+  listeners.mark({ action: "cursor_hud", state: "speaking", text: "Talking" });
+  assert.match(el.className, /state-speaking/);
+  assert.equal(el._text.textContent, "Talking");
+
+  listeners.mark({ action: "pointer", x: 950, y: 950, style: "orb" });
+  assert.equal(elements.length, 1);
+  assert.match(el.innerHTML, /orb-halo/);
+  assert.match(el.className, /style-orb/);
+  assert.match(el.className, /flip-x/);
+  assert.match(el.className, /flip-y/);
+
+  listeners.mark({ action: "pointer", x: 100, y: 100, style: "reticle" });
+  assert.match(el.innerHTML, /reticle-brackets/);
+
+  listeners.mark({ action: "tap" });
+  assert.equal(el._classes.has("tap"), true);
+
+  listeners.clear();
+  assert.equal(elements.length, 0);
+});
+
+test("Gemini Live wire and client stream native audio when speakReplies is true and stop on barge", async () => {
+  const gSilent = google("key", "gemini-4-live", "prefs", undefined, false);
+  assert.match(
+    gSilent.setup().setup.systemInstruction.parts[0].text,
+    /only as text/,
+  );
+
+  const gSpeak = google("key", "gemini-4-live", "prefs", undefined, true);
+  assert.match(
+    gSpeak.setup().setup.systemInstruction.parts[0].text,
+    /Telugu|Tenglish/,
+  );
+  const readG = gSpeak.read({
+    serverContent: {
+      modelTurn: {
+        parts: [
+          {
+            inlineData: {
+              mimeType: "audio/pcm;rate=24000",
+              data: "AAAA",
+            },
+          },
+          { text: "Hi" },
+        ],
+      },
+    },
+  });
+  assert.deepEqual(readG.audio, ["AAAA"]);
+  assert.equal(readG.visible, "Hi");
+
+  const rSpeak = router(
+    "sk-or-key",
+    "google/gemini-3.8-live",
+    "",
+    undefined,
+    true,
+  );
+  assert.deepEqual(
+    rSpeak.read({ type: "response.output_audio.delta", delta: "BBBB" }),
+    { audio: ["BBBB"] },
+  );
+
+  const spoken = [];
+  let stops = 0;
+  const bot = new Gemini(
+    "fake-key",
+    {
+      provider: "gemini",
+      model: "gemini-4-live",
+      preferences: "",
+      speakReplies: true,
+      speak: (chunk) => spoken.push(chunk),
+      speakStop: () => stops++,
+      status: () => {},
+      done: () => {},
+      error: (err) => assert.fail(err),
+      cancel: () => {},
+      arm: () => {},
+      frame: async () => "data:image/jpeg;base64,AA==",
+    },
+    FakeSocket,
+  );
+  bot.turn = {
+    rounds: 0,
+    again: 0,
+    reply: "",
+    controller: new AbortController(),
+  };
+  await bot.receive({ audio: ["CCCC", "DDDD"] });
+  assert.deepEqual(spoken, ["CCCC", "DDDD"]);
+  bot.barge();
+  assert.equal(stops, 1);
+});
+
+test("instant Telugu and Tenglish local quick commands map cleanly without an LLM", () => {
+  assert.deepEqual(local("కిందకి స్క్రోల్ చెయ్యి", "auto"), {
+    action: "scroll",
+    dy: 600,
+  });
+  assert.deepEqual(local("పైకి స్క్రోల్", "auto"), {
+    action: "scroll",
+    dy: -600,
+  });
+  assert.deepEqual(local("క్రోమ్ ఓపెన్ చెయ్యి!", "auto"), {
+    action: "open",
+    text: "chrome",
+  });
+  assert.deepEqual(local("కాపీ చెయ్యి", "auto"), {
+    action: "press",
+    text: "primary+c",
+  });
+  assert.deepEqual(local("క్లిక్ చెయ్యి", "auto"), { action: "click" });
+});
+
+test("parseParallelCommand, zero-API-key local Inkling auto-detect, and Gemini parallel routing", async () => {
+  assert.deepEqual(
+    parseParallelCommand(
+      "/bg @gemini summarize news ;; @inkling review code ;; @openai draft reply",
+    ),
+    [
+      { target: "gemini", prompt: "summarize news" },
+      { target: "inkling", prompt: "review code" },
+      { target: "openai", prompt: "draft reply" },
+    ],
+  );
+
+  const calls = [];
+  const sse = (delta) =>
+    new Response(
+      `data: {"choices":[{"delta":{"content":"${delta}"}}]}\n\ndata: [DONE]\n\n`,
+      {
+        headers: { "content-type": "text/event-stream" },
+      },
+    );
+  const runner = createParallelRunner({
+    getProvider: () => "here",
+    getApiKey: (id) => (id === "google" ? "gem-key" : ""),
+    getModel: () => "",
+    probeLocal: true,
+    fetchImpl: async (url, init) => {
+      calls.push({
+        method: init?.method || "GET",
+        url,
+        body: init?.body ? JSON.parse(init.body) : null,
+      });
+      if (url === "http://127.0.0.1:11434/api/tags") {
+        return new Response(
+          JSON.stringify({ models: [{ name: "inkling-2-mini:q4" }] }),
+          { headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return sse("Gemini ok");
+      }
+      if (url === "http://127.0.0.1:11434/v1/chat/completions") {
+        return sse("Inkling local ok");
+      }
+      throw Error("Unexpected URL: " + url);
+    },
+  });
+
+  const gemRes = await runner("hello", { target: "gemini" });
+  assert.deepEqual(gemRes, { text: "Gemini ok", engine: "Gemini" });
+  const inkRes = await runner("local task", { target: "inkling" });
+  assert.deepEqual(inkRes, { text: "Inkling local ok", engine: "Inkling" });
+  const localPost = calls.find(
+    (c) => c.method === "POST" && c.url.includes("11434"),
+  );
+  assert.equal(localPost.body.model, "inkling-2-mini:q4");
+});
+
+test("parseTeamCommand, parseTeamPlan, and orchestrateTeam run Coordinator -> Specialists -> Synthesizer", async () => {
+  assert.deepEqual(parseTeamCommand("/team @gemini build a study bot"), {
+    target: "gemini",
+    goal: "build a study bot",
+  });
+  assert.equal(parseTeamCommand("build an agent system"), null);
+  assert.deepEqual(
+    parseTeamCommand("build an agent system for research", { voice: true }),
+    { target: null, goal: "build an agent system for research" },
+  );
+  assert.deepEqual(
+    parseTeamCommand("నాకు ఒక ఏజెంట్ సిస్టమ్ రెడీ చెయ్యి", { voice: true }),
+    { target: null, goal: "నాకు ఒక ఏజెంట్ సిస్టమ్ రెడీ చెయ్యి" },
+  );
+
+  const fallback = parseTeamPlan("not json", "ship app", "inkling");
+  assert.equal(fallback.length, 3);
+  assert.equal(fallback[0].role, "Architect");
+
+  const manager = new ParallelManager({ maxParallel: 3 });
+  const seen = [];
+  let completed = null;
+  const out = await orchestrateTeam({
+    goal: "design assistant",
+    defaultEngine: "Inkling",
+    manager,
+    onComplete: (res) => (completed = res),
+    runner: async (prompt) => {
+      seen.push(prompt);
+      if (prompt.includes("Reply with JSON only")) {
+        return {
+          text: JSON.stringify({
+            agents: [
+              { role: "Planner", prompt: "plan task" },
+              { role: "Coder", prompt: "code task" },
+            ],
+          }),
+          engine: "Inkling",
+        };
+      }
+      if (prompt.includes("Combine these specialist agent outputs")) {
+        return { text: "Final squad answer", engine: "Inkling" };
+      }
+      return { text: "done: " + prompt, engine: "Inkling" };
+    },
+  });
+
+  assert.equal(out.text, "Final squad answer");
+  assert.equal(out.agents.length, 2);
+  assert.equal(completed.text, "Final squad answer");
+  assert.ok(seen.includes("plan task"));
+  assert.ok(seen.includes("code task"));
 });

@@ -64,10 +64,13 @@ const Live = require("./realtime");
 const {
   applySarathiDefaults,
   DEFAULT_SPEAK_INSTRUCTIONS,
+  JARVIS_AUTONOMOUS_INSTRUCTIONS,
 } = require("./sarathi-defaults");
 const {
   ParallelManager,
   parseParallelCommand,
+  parseTeamCommand,
+  orchestrateTeam,
   createParallelRunner,
 } = require("./parallel-agents");
 const { Gemini } = require("./gemini");
@@ -741,7 +744,31 @@ const runParallelPrompt = createParallelRunner({
     [config.preferences, DEFAULT_SPEAK_INSTRUCTIONS]
       .filter(Boolean)
       .join("\n\n"),
+  probeLocal: true,
 });
+function defaultParallelEngine(target, activeProvider) {
+  if (target === "gemini") return "Gemini";
+  if (target === "inkling") return "Inkling";
+  if (target === "openai") return "OpenAI";
+  if (["google", "gemini"].includes(activeProvider)) return "Gemini";
+  if (
+    ["ollama", "studio", "custom", "here", "minicpm"].includes(activeProvider)
+  )
+    return "Inkling";
+  return "OpenAI";
+}
+function launchAgentTeam({ goal, target }) {
+  orchestrateTeam({
+    goal,
+    target,
+    defaultEngine: defaultParallelEngine(target, provider()),
+    manager: agents,
+    runner: runParallelPrompt,
+    onComplete: (res) => {
+      if (res?.text && !busy) end("reply", res.text);
+    },
+  }).catch(() => {});
+}
 const idleWaiters = [];
 function notifyIdle() {
   while (idleWaiters.length) idleWaiters.shift()();
@@ -947,6 +974,10 @@ function change(name, value) {
   if (name === "oneWindow" || name === "shareControls") request = undefined;
   if (name === "automaticUpdates") updates.schedule(value);
   if (name === "maxParallelTasks") agents.setMaxParallel(value);
+  if (name === "speedBoost" && value >= 2 && config.maxParallelTasks == null)
+    agents.setMaxParallel(
+      Math.min(6, Math.max(sarathi().maxParallelTasks, value)),
+    );
   if (name === "show") applyPresence();
   // These shape a session, so the next request starts a new one.
   if (
@@ -1007,6 +1038,8 @@ function settings() {
     confirmActions: custom.confirmActions,
     speakReplies: custom.speakReplies,
     voiceName: custom.voiceName,
+    cursorStyle: custom.cursorStyle,
+    speedBoost: custom.speedBoost,
     alwaysListening: custom.alwaysListening,
     shareControls: namesShared(),
     // Only these desktops can name their buttons, and not every AI gets them.
@@ -2425,8 +2458,36 @@ let pointing = false,
   pointerTimer,
   redraw,
   unseen;
-async function showPointer({ x, y }, point, bounds) {
+function stepCaption(step) {
+  switch (step?.action) {
+    case "click":
+      return "Click";
+    case "double_click":
+      return "Open";
+    case "right_click":
+      return "Menu";
+    case "scroll":
+      return "Scroll";
+    case "move":
+      return "Pointing";
+    case "type":
+      return "Typing…";
+    case "press":
+      return "Key";
+    case "open":
+      return step.text ? "Opening " + step.text : "Opening";
+    default:
+      return "";
+  }
+}
+function updatePointerHud(state, text) {
+  if (!pointing || !overlay || overlay.isDestroyed()) return;
+  overlay.webContents.send("mark", { action: "cursor_hud", state, text });
+}
+async function showPointer(step, point, bounds) {
   if (!overlay || overlay.isDestroyed()) return;
+  const { x, y } = step;
+  const custom = sarathi();
   redraw?.leave();
   clearTimeout(pointerTimer);
   clearTimeout(clearMarks);
@@ -2437,8 +2498,22 @@ async function showPointer({ x, y }, point, bounds) {
   unseen?.show();
   overlay.showInactive();
   const slow = !!config.slow;
-  sendMark({ action: "pointer", x, y, slow }, windows && point, bounds);
-  await delay(slow ? 720 : 220);
+  sendMark(
+    {
+      action: "pointer",
+      x,
+      y,
+      slow,
+      style: custom.cursorStyle,
+      state: "acting",
+      caption: stepCaption(step),
+    },
+    windows && point,
+    bounds,
+  );
+  await delay(
+    slow ? 720 : Math.max(40, Math.round(220 / (custom.speedBoost || 1))),
+  );
 }
 function tapPointer() {
   if (!pointing) return;
@@ -2546,6 +2621,7 @@ const steps = {
   "Connecting to ChatGPT…": "Connecting to ChatGPT",
 };
 function progress(text) {
+  updatePointerHud(text === "Listening…" ? "listening" : "thinking", text);
   if (text === "Listening…") return ui("listening");
   if (Object.hasOwn(steps, text)) return status(tr(steps[text]));
   ui("answering", text);
@@ -2938,6 +3014,8 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     const p =
       s.x != null && (a === "move" || pointerInput) && gridPoint(bounds, s);
     const shown = ownPointer && p ? showPointer(s, p, bounds) : null;
+    if (["type", "open", "press"].includes(a))
+      updatePointerHud("acting", stepCaption(s));
     const before = localOnly
       ? {}
       : await guard.before(s, check, {
@@ -3298,7 +3376,12 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       // On X11, Opensky's own keys count as use too.
       hand.at = performance.now();
     }
-    if (!localOnly) await delay(config.slow ? 250 : 55);
+    if (!localOnly)
+      await delay(
+        config.slow
+          ? 250
+          : Math.max(10, Math.round(55 / (sarathi().speedBoost || 1))),
+      );
     await verify();
     if (
       split &&
@@ -3436,11 +3519,18 @@ function connect() {
     localVoice: mode === "chatgpt" && !!config.localVoice,
     speakReplies: sarathi().speakReplies,
     voiceName: sarathi().voiceName,
-    speak: (b64) => ui("speak", b64),
-    speakStop: () => ui("speakStop"),
+    speak: (b64) => {
+      updatePointerHud("speaking");
+      ui("speak", b64);
+    },
+    speakStop: () => {
+      updatePointerHud("acting");
+      ui("speakStop");
+    },
     language: languageCode(config.language),
     preferences: [
       languageInstructions(config.language),
+      sarathi().autonomy && JARVIS_AUTONOMOUS_INSTRUCTIONS,
       config.preferences,
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
@@ -3468,6 +3558,11 @@ function connect() {
       if (browserCommand(text)) {
         request = undefined;
         return tr("Type browser commands in the bar.");
+      }
+      const team = parseTeamCommand(text, { voice: true });
+      if (team) {
+        launchAgentTeam(team);
+        return tr("Agent team started. Watch the Agents drawer.");
       }
       rememberRequest(text);
       acted = false;
@@ -4123,18 +4218,16 @@ ipcMain.on("command", (event, input, editor) => {
     }
     return runBrowser(command);
   }
+  const team = parseTeamCommand(input);
+  if (team) {
+    launchAgentTeam(team);
+    return;
+  }
   const parallel = parseParallelCommand(input);
   if (parallel) {
     const activeProvider = provider();
     for (const item of parallel) {
-      const engine =
-        item.target === "inkling"
-          ? "Inkling"
-          : item.target === "openai"
-            ? "OpenAI"
-            : ["ollama", "studio", "custom"].includes(activeProvider)
-              ? "Inkling"
-              : "OpenAI";
+      const engine = defaultParallelEngine(item.target, activeProvider);
       agents
         .spawnParallel({ ...item, engine }, runParallelPrompt)
         .promise.catch(() => {});

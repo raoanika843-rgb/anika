@@ -15,7 +15,11 @@ const player =
         isSpeaking: () => false,
       };
 function speakText(text) {
-  if (!prefs?.speakReplies || prefs.provider === "api") return;
+  if (
+    !prefs?.speakReplies ||
+    ["api", "gemini", "routerlive"].includes(prefs.provider)
+  )
+    return;
   const plain = withoutMarks(text || "").trim();
   if (!plain || typeof speechSynthesis === "undefined") return;
   try {

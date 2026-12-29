@@ -9,9 +9,9 @@ const smooth = (from, to, x) => {
 };
 // Sky at the top, middle and horizon, and the color of the nearest peaks.
 const light = [
-  ["#050a1c", "#0e2554", "#3a72b4", "#040819"],
-  ["#08205a", "#1d5dc0", "#8fcbf6", "#051233"],
-  ["#0f5bd6", "#49a5f8", "#d9f2ff", "#123c86"],
+  ["#05090a", "#09231c", "#0c5c46", "#040a08"],
+  ["#071713", "#0b4636", "#10b981", "#051913"],
+  ["#064e3b", "#10b981", "#a7f3d0", "#063a2c"],
 ].map((row) => row.map(hex));
 const rows = [
   [292, 150, 0.011, 3],
@@ -30,7 +30,7 @@ function puff(seed, flat) {
   canvas.height = 200;
   const c = canvas.getContext("2d");
   for (const [color, drop] of [
-    ["130,178,232", 14],
+    ["52,211,153", 14],
     ["255,255,255", 0],
   ])
     for (let i = 0; i < 64; i++) {
@@ -168,8 +168,8 @@ class Sky {
       }
     c.globalAlpha = 1;
     g = c.createLinearGradient(0, 400, 0, 560);
-    g.addColorStop(0, "rgba(236,247,255,0)");
-    g.addColorStop(1, `rgba(236,247,255,${0.96 * cover})`);
+    g.addColorStop(0, "rgba(238,247,244,0)");
+    g.addColorStop(1, `rgba(238,247,244,${0.96 * cover})`);
     c.fillStyle = g;
     c.fillRect(0, 400, 720, 200);
   }

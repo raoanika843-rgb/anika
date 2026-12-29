@@ -101,6 +101,12 @@ npm run dist -- --publish never
 - Actions categorized as **`pay`, `delete`, `send`, or `run`** still ask for confirmation by default for safety.
 - Verified with automated `node:test` checks and headless smoke test on Linux; not tested on a real Windows desktop or microphone.
 
+- **Skydive / Jarvis Talking HUD కర్సర్**: పాత Opensky triangle కర్సర్‌ను తీసేసి, తిరిగే ఎమరాల్డ్ HUD ఆర్క్, క్లిక్ షాక్‌వేవ్, మరియు కర్సర్ పక్కనే లైవ్ యాక్షన్/స్పీచ్ బ్యాడ్జ్‌తో కొత్త కర్సర్ పెట్టాం. **Settings → More → Cursor** లో `Jarvis HUD`, `Living orb`, `Precision reticle` ఎంచుకోవచ్చు.
+- **2x / 3x / 5x Speed Boost & Instant తెలుగు/Tenglish కమాండ్స్**: **Settings → Ask before → Speed boost** లో `1x / 2x / 3x / 5x` (డిఫాల్ట్ `2x`) ఎంచుకుంటే కర్సర్ గ్లైడ్, స్టెప్ స్పీడ్, మరియు పారలల్ బర్స్ట్ పెరుగుతాయి. కామన్ తెలుగు/తెంగ్లీష్ కమాండ్స్ (`కిందకి స్క్రోల్ చెయ్యి`, `పైకి స్క్రోల్`, `క్రోమ్ ఓపెన్ చెయ్యి`, `కాపీ చెయ్యి`, `పేస్ట్ చెయ్యి`, `క్లిక్ చెయ్యి`) LLM లేకుండానే instant గా నడుస్తాయి.
+- **Zero-API-Key లోకల్ Inkling ఆటో-కనెక్ట్ & 1-Click సెటప్**: మీ PC లో ఇప్పటికే ఉన్న **Inkling** ను **Ollama (`127.0.0.1:11434`)**, **LM Studio (`127.0.0.1:1234`)**, లేదా **local server (`127.0.0.1:8080`)** లో ఆటోమేటిక్‌గా గుర్తిస్తుంది. `scripts/setup-local-llm.ps1` రన్ చేస్తే మీ RAM/GPU చెక్ చేసి `OLLAMA_NUM_PARALLEL=4` మరియు `OLLAMA_MAX_LOADED_MODELS=2` సెట్ చేస్తుంది (లేదా తెలుగు+విజన్ కోసం `gemma3:4b` / `qwen3-vl:2b-instruct` డౌన్‌లోడ్ చేస్తుంది).
+- **Gemini Live నేటివ్ వాయిస్ & `@gemini` పారలల్ ఏజెంట్లు**: Gemini Live లో `speakReplies` ఆన్ ఉన్నప్పుడు నేటివ్ 24 kHz ఆడియో అవుట్‌పుట్ ప్లే అవుతుంది. `/bg @gemini ...` తో పాటు **`/team <goal>`** (లేదా వాయిస్‌లో *"ఏజెంట్ సిస్టమ్ రెడీ చెయ్యి..."* / *"build an agent system for..."*) చెబితే **Coordinator → Parallel Specialist Squad (Architect, Builder, Reviewer) → Synthesizer** ఆటోమేటిక్‌గా రన్ అవుతాయి.
+- **అబ్సిడియన్ + ఎమరాల్డ్ Setup స్క్రీన్**: సెటప్ బ్యాక్‌గ్రౌండ్ కూడా Opensky నీలం నుండి Anika ఎమరాల్డ్ అరోరాకు మార్చబడింది.
+
 ### Credits
 
 Based on **Opensky** by Saad Kamal and Opensky contributors (MIT license). Upstream currently focuses on bug fixes through 31 December 2026 (see `ANNOUNCEMENT.md`).

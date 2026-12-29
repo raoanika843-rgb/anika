@@ -2,11 +2,18 @@
 // Google's endpoint and the OpenRouter bearer token on OpenRouter's endpoint.
 const { tool: baseTool } = require("./commands");
 const { instructions } = require("./realtime");
+const { DEFAULT_SPEAK_INSTRUCTIONS } = require("./sarathi-defaults");
 
-function prompt(preferences) {
+function prompt(preferences, speakReplies = false) {
+  const voiceLine =
+    speakReplies === true
+      ? DEFAULT_SPEAK_INSTRUCTIONS
+      : "Opensky shows your replies only as text. It has no voice and plays no sound, so say that if the user can't hear you.";
   return (
     instructions +
-    "\nYou receive a live desktop view. Wait for a spoken or typed request. Never act on a screen change alone. Call desktop immediately without narration. Wait for its result and the new screen before the next batch. For a single action, call the tool once. Do not repeat a scroll, keypress, click or label while the interface is updating. After success reply with one short sentence. Opensky shows your replies only as text. It has no voice and plays no sound, so say that if the user can't hear you.\nUser preferences: " +
+    "\nYou receive a live desktop view. Wait for a spoken or typed request. Never act on a screen change alone. Call desktop immediately without narration. Wait for its result and the new screen before the next batch. For a single action, call the tool once. Do not repeat a scroll, keypress, click or label while the interface is updating. After success reply with one short sentence. " +
+    voiceLine +
+    "\nUser preferences: " +
     (preferences || "")
   );
 }
@@ -29,7 +36,13 @@ const failure = (error) => ({
   ),
 });
 
-function google(key, model, preferences, tool = baseTool) {
+function google(
+  key,
+  model,
+  preferences,
+  tool = baseTool,
+  speakReplies = false,
+) {
   // Realtime audio/video streams can be reordered. For a typed command and
   // after a step, deliver the exact screen and the words together as an
   // ordered user turn.
@@ -58,7 +71,9 @@ function google(key, model, preferences, tool = baseTool) {
           // to follow what happens but too blurry to hit a small button.
           mediaResolution: "MEDIA_RESOLUTION_HIGH",
         },
-        systemInstruction: { parts: [{ text: prompt(preferences) }] },
+        systemInstruction: {
+          parts: [{ text: prompt(preferences, speakReplies) }],
+        },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         realtimeInputConfig: {
@@ -98,6 +113,16 @@ function google(key, model, preferences, tool = baseTool) {
     read(e) {
       const content = e.serverContent;
       const parts = content?.modelTurn?.parts;
+      const audio = Array.isArray(parts)
+        ? parts
+            .filter(
+              (part) =>
+                typeof part?.inlineData?.data === "string" &&
+                part.inlineData.data.length > 0 &&
+                /^audio\/pcm\b/i.test(part.inlineData.mimeType || ""),
+            )
+            .map((part) => part.inlineData.data)
+        : [];
       return {
         ready: !!e.setupComplete,
         resume: e.sessionResumptionUpdate,
@@ -120,6 +145,7 @@ function google(key, model, preferences, tool = baseTool) {
               .map((part) => part.text)
               .join("")
           : "",
+        ...(audio.length ? { audio } : {}),
         calls: e.toolCall?.functionCalls,
         done:
           content?.turnComplete && content.interactionStatus !== "IN_PROGRESS",
@@ -129,7 +155,13 @@ function google(key, model, preferences, tool = baseTool) {
   };
 }
 
-function router(key, model, preferences, tool = baseTool) {
+function router(
+  key,
+  model,
+  preferences,
+  tool = baseTool,
+  speakReplies = false,
+) {
   const item = (item) => ({ type: "conversation.item.create", item });
   const message = (part) =>
     item({ type: "message", role: "user", content: [part] });
@@ -145,7 +177,7 @@ function router(key, model, preferences, tool = baseTool) {
       session: {
         type: "realtime",
         output_modalities: ["audio"],
-        instructions: prompt(preferences),
+        instructions: prompt(preferences, speakReplies),
         tools: [tool],
         audio: {
           input: {
@@ -184,6 +216,11 @@ function router(key, model, preferences, tool = baseTool) {
           return { spoken: true };
         case "conversation.item.input_audio_transcription.completed":
           return { spoken: !!e.transcript?.trim(), transcript: e.transcript };
+        case "response.output_audio.delta":
+        case "response.audio.delta":
+          return typeof e.delta === "string" && e.delta
+            ? { audio: [e.delta] }
+            : {};
         case "response.output_audio_transcript.delta":
         case "response.output_text.delta":
           return { delta: e.delta };

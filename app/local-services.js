@@ -154,9 +154,11 @@ async function localSetup(request = fetch) {
     whisperReady(request),
   ]);
   const preferred = ["qwen3-vl:2b-instruct", "qwen3-vl:4b-instruct"];
+  const inklingTags = ollama.models.filter((id) => /inkling/i.test(id));
   const tags = [
     ...new Set([
       ...preferred.filter((id) => ollama.models.includes(id)),
+      ...inklingTags,
       ...ollama.models,
     ]),
   ];

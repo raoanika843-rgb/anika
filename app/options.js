@@ -3,6 +3,8 @@ const { pointerMode } = require("./input-guard");
 const {
   isValidConfirmActions,
   isValidVoiceName,
+  isValidCursorStyle,
+  isValidSpeedBoost,
   isValidMaxParallel,
 } = require("./sarathi-defaults");
 
@@ -15,6 +17,8 @@ const options = {
   alwaysListening: flag,
   speakReplies: flag,
   voiceName: isValidVoiceName,
+  cursorStyle: isValidCursorStyle,
+  speedBoost: isValidSpeedBoost,
   autonomy: flag,
   queueTasks: flag,
   maxParallelTasks: isValidMaxParallel,

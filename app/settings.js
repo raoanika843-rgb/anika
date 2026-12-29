@@ -30,6 +30,10 @@ const languageName = (id) => {
   return entry?.native || entry?.label || tr("Automatic");
 };
 const voiceLabel = (id) => (id ? id[0].toUpperCase() + id.slice(1) : "Marin");
+const cursorStyleLabel = (id) =>
+  ({ jarvis: "Jarvis HUD", orb: "Living orb", reticle: "Precision reticle" })[
+    id
+  ] || "Jarvis HUD";
 const askNames = {
   matters: "Moving, sending, buying, deleting",
   all: "Every click and keystroke",
@@ -543,7 +547,11 @@ const pages = {
         prefs.voiceName || "marin",
         attempt((voice) => set("voiceName", voice)),
       ),
-      tip(tr("Used when Anika speaks replies through OpenAI Realtime.")),
+      tip(
+        tr(
+          "Used when Anika speaks replies through OpenAI Realtime or Gemini Live.",
+        ),
+      ),
     ];
   },
   ask() {
@@ -588,6 +596,21 @@ const pages = {
         prefs.queueTasks,
         attempt((on) => set("queueTasks", on)),
       ),
+      row(
+        tr("Speed boost"),
+        tr("Faster clicks, glide and parallel burst"),
+        segments(
+          tr("Speed boost"),
+          [
+            [1, "1x"],
+            [2, "2x"],
+            [3, "3x"],
+            [5, "5x"],
+          ],
+          prefs.speedBoost || 2,
+          attempt((value) => set("speedBoost", Number(value))),
+        ),
+      ),
       section(
         "parallelLimit",
         tr("Parallel agents"),
@@ -617,7 +640,7 @@ const pages = {
       ),
       tip(
         tr(
-          "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;",
+          "Start a typed request with /bg (use ;; to split) or /team to launch coordinated @openai, @gemini, or @inkling agents.",
         ),
       ),
     ];
@@ -737,6 +760,11 @@ const pages = {
         prefs.slow,
         attempt((on) => set("slow", on)),
       ),
+      section(
+        "cursor",
+        tr("Cursor"),
+        tr(cursorStyleLabel(prefs.cursorStyle || "jarvis")),
+      ),
       prefs.controlNames &&
         toggles(
           tr("Share button names"),
@@ -747,6 +775,33 @@ const pages = {
       section("updates", tr("Updates"), ""),
       opens(tr("Set up again"), "", () =>
         sky.invoke("openSetup", "welcome").catch(fail),
+      ),
+    ];
+  },
+  cursor() {
+    return [
+      choices(
+        tr("Cursor"),
+        [
+          {
+            value: "jarvis",
+            title: tr("Jarvis HUD"),
+            detail: tr("Skydive-style glowing arc with live speech badge"),
+            badge: tr("Suggested"),
+          },
+          {
+            value: "orb",
+            title: tr("Living orb"),
+            detail: tr("Glowing emerald core with voice halo"),
+          },
+          {
+            value: "reticle",
+            title: tr("Precision reticle"),
+            detail: tr("Minimal tactical target lock"),
+          },
+        ],
+        prefs.cursorStyle || "jarvis",
+        attempt((style) => set("cursorStyle", style)),
       ),
     ];
   },
@@ -835,6 +890,7 @@ const titles = {
   checks: ["Computer check", "access"],
   shortcut: ["Shortcut", "main"],
   more: ["More", "main"],
+  cursor: ["Cursor", "more"],
   commands: ["What you can say", "more"],
   instructions: ["Instructions", "more"],
   updates: ["Updates", "more"],

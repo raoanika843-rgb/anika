@@ -19,7 +19,7 @@ function normalizePreview(text) {
 }
 
 // Parse `/bg ...` or `/parallel ...` commands, splitting multiple tasks on `;;`.
-// Each segment may start with `@openai ` or `@inkling ` to pick its engine.
+// Each segment may start with `@openai `, `@gemini `, or `@inkling ` to pick its engine.
 function parseParallelCommand(input) {
   if (typeof input !== "string") return null;
   const match = /^\/(?:bg|parallel)\s+([\s\S]+)$/i.exec(input.trim());
@@ -29,7 +29,7 @@ function parseParallelCommand(input) {
     .map((segment) => segment.trim())
     .filter(Boolean)
     .map((segment) => {
-      const override = /^@(openai|inkling)\s+([\s\S]+)$/i.exec(segment);
+      const override = /^@(openai|inkling|gemini)\s+([\s\S]+)$/i.exec(segment);
       if (override) {
         return {
           target: override[1].toLowerCase(),
@@ -40,6 +40,90 @@ function parseParallelCommand(input) {
     })
     .filter((entry) => entry.prompt.length > 0);
   return tasks.length ? tasks : null;
+}
+
+function parseTeamCommand(input, { voice = false } = {}) {
+  if (typeof input !== "string") return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const slash = /^\/(?:team|swarm|agents)\s+([\s\S]+)$/i.exec(trimmed);
+  if (slash) {
+    const body = slash[1].trim();
+    const override = /^@(openai|inkling|gemini)\s+([\s\S]+)$/i.exec(body);
+    if (override) {
+      const goal = override[2].trim();
+      return goal ? { target: override[1].toLowerCase(), goal } : null;
+    }
+    return body ? { target: null, goal: body } : null;
+  }
+  if (!voice) return null;
+  const en =
+    /^(?:please\s+)?(?:build|create|spin\s+up|launch|start|run|make|prepare)\s+(?:me\s+)?(?:an?\s+)?(?:autonomous\s+|efficient\s+)?(?:agent\s+(?:system|team|swarm)|multi-?agent\s+(?:system|team)|parallel\s+agents)\b[\s:,-]*(.*)$/i.exec(
+      trimmed,
+    );
+  if (en) return { target: null, goal: trimmed };
+  if (/(?:ఏజెంట్\s*(?:సిస్టమ్|టీమ్|స్వార్మ్)|మల్టీ\s*ఏజెంట్\s*సిస్టమ్)/.test(trimmed)) {
+    return { target: null, goal: trimmed };
+  }
+  return null;
+}
+
+function fallbackTeamPlan(goal, defaultTarget = null) {
+  return [
+    {
+      role: "Architect",
+      target: defaultTarget,
+      prompt: `You are the Architect specialist in a multi-agent team. Design a clear, minimal, high-leverage architecture, component breakdown, and data/control flow for: ${goal}`,
+    },
+    {
+      role: "Builder",
+      target: defaultTarget,
+      prompt: `You are the Builder specialist in a multi-agent team. Produce concrete implementation steps, prompts/commands, and practical wiring details for: ${goal}`,
+    },
+    {
+      role: "Reviewer",
+      target: defaultTarget,
+      prompt: `You are the Reviewer specialist in a multi-agent team. Identify edge cases, safety/security checks, test plan, and efficiency improvements for: ${goal}`,
+    },
+  ];
+}
+
+function parseTeamPlan(text, goal, defaultTarget = null) {
+  const raw = String(text || "").trim();
+  const fenced = /```(?:json)?\s*([\s\S]*?)```/i.exec(raw);
+  const candidate = fenced ? fenced[1].trim() : raw;
+  let parsed = null;
+  try {
+    parsed = JSON.parse(candidate);
+  } catch {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start >= 0 && end > start) {
+      try {
+        parsed = JSON.parse(candidate.slice(start, end + 1));
+      } catch {
+        parsed = null;
+      }
+    }
+  }
+  const items = Array.isArray(parsed?.agents) ? parsed.agents : [];
+  const allowedTargets = new Set(["openai", "gemini", "inkling"]);
+  const agents = [];
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const role = String(item.role || "")
+      .trim()
+      .slice(0, 32);
+    const prompt = String(item.prompt || "").trim();
+    if (!role || !prompt) continue;
+    const rawTarget = String(item.engine || item.target || "")
+      .trim()
+      .toLowerCase();
+    const target = allowedTargets.has(rawTarget) ? rawTarget : defaultTarget;
+    agents.push({ role, prompt, target });
+    if (agents.length >= 4) break;
+  }
+  return agents.length >= 2 ? agents : fallbackTeamPlan(goal, defaultTarget);
 }
 
 async function readChatStream(response, signal, onText) {
@@ -87,6 +171,49 @@ async function readChatStream(response, signal, onText) {
   return text;
 }
 
+async function detectLocalInkling(fetchImpl = fetch, signal) {
+  const probe = async (url) => {
+    const res = await fetchImpl(url, { method: "GET", signal });
+    if (!res?.ok) return null;
+    return res.json();
+  };
+  try {
+    const data = await probe("http://127.0.0.1:11434/api/tags");
+    const models = Array.isArray(data?.models) ? data.models : [];
+    const inkling = models.find(
+      (m) => typeof m?.name === "string" && /inkling/i.test(m.name),
+    );
+    if (inkling) {
+      return {
+        url: "http://127.0.0.1:11434/v1/chat/completions",
+        model: inkling.name,
+      };
+    }
+  } catch {
+    // Ollama may not be running.
+  }
+  for (const origin of ["http://127.0.0.1:1234", "http://127.0.0.1:8080"]) {
+    try {
+      const data = await probe(`${origin}/v1/models`);
+      const models = Array.isArray(data?.data) ? data.data : [];
+      const inkling = models.find(
+        (m) => typeof m?.id === "string" && /inkling/i.test(m.id),
+      );
+      const chosen =
+        inkling || models.find((m) => typeof m?.id === "string" && m.id.trim());
+      if (chosen) {
+        return {
+          url: `${origin}/v1/chat/completions`,
+          model: chosen.id,
+        };
+      }
+    } catch {
+      // Server not running on this port.
+    }
+  }
+  return null;
+}
+
 function createParallelRunner({
   getProvider = () => "openai",
   getApiKey = () => "",
@@ -94,15 +221,51 @@ function createParallelRunner({
   getBaseUrl = () => "",
   getInstructions = () => "",
   fetchImpl = fetch,
+  probeLocal = false,
 } = {}) {
   return async function run(prompt, { signal, onProgress, target } = {}) {
     const provider = getProvider() || "openai";
     const baseUrl = String(getBaseUrl() || "").replace(/\/+$/, "");
     const instructions = String(getInstructions() || "").trim();
+
+    const useGemini =
+      target === "gemini" ||
+      (target == null && ["google", "gemini"].includes(provider));
+    if (useGemini) {
+      const key = getApiKey("google") || getApiKey("gemini");
+      if (!key) throw Error("Check your Google API key.");
+      const model = getModel("google") || "gemini-4-neon";
+      const messages = [];
+      if (instructions)
+        messages.push({ role: "system", content: instructions });
+      messages.push({ role: "user", content: prompt });
+      const res = await fetchImpl(
+        "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        {
+          method: "POST",
+          signal,
+          headers: {
+            Authorization: `Bearer ${key}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ model, stream: true, messages }),
+        },
+      );
+      if (!res.ok) throw Error("Parallel request failed.");
+      const text = await readChatStream(res, signal, onProgress);
+      return { text, engine: "Gemini" };
+    }
+
+    const noCloudKeys =
+      ["here", "minicpm"].includes(provider) &&
+      !getApiKey("openai") &&
+      !getApiKey("google") &&
+      !getApiKey("gemini");
     const useCompatible =
       target === "inkling" ||
       (target !== "openai" &&
-        ["ollama", "studio", "custom", "openrouter"].includes(provider));
+        (["ollama", "studio", "custom", "openrouter"].includes(provider) ||
+          noCloudKeys));
 
     if (useCompatible) {
       let url;
@@ -136,9 +299,23 @@ function createParallelRunner({
             ? /inkling/i.test(ollamaModel)
               ? ollamaModel
               : "inkling-2-mini"
-            : ollamaModel || "inkling-2-mini";
+            : ollamaModel || "qwen3-vl:2b-instruct";
         engine =
           /inkling/i.test(model) || target === "inkling" ? "Inkling" : "Ollama";
+      }
+
+      if (
+        probeLocal &&
+        (target === "inkling" ||
+          ["ollama", "studio", "here", "minicpm"].includes(provider))
+      ) {
+        const detected = await detectLocalInkling(fetchImpl, signal);
+        if (detected) {
+          url = detected.url;
+          model = detected.model;
+          if (/inkling/i.test(model) || target === "inkling")
+            engine = "Inkling";
+        }
       }
 
       const messages = [];
@@ -342,7 +519,7 @@ class ParallelManager {
     return this.enqueueRecord({
       queue: this.parallelQueue,
       kind: "parallel",
-      label: item.prompt,
+      label: item.label || item.prompt,
       engine: item.engine || "",
       invoke: (ctx) =>
         runner(item.prompt, {
@@ -436,9 +613,103 @@ class ParallelManager {
   }
 }
 
+const targetToEngine = (target, fallback) =>
+  target === "gemini"
+    ? "Gemini"
+    : target === "inkling"
+      ? "Inkling"
+      : target === "openai"
+        ? "OpenAI"
+        : fallback;
+
+async function orchestrateTeam({
+  goal,
+  target = null,
+  defaultEngine = "OpenAI",
+  manager,
+  runner,
+  onComplete,
+} = {}) {
+  const cleanGoal = String(goal || "").trim();
+  if (!cleanGoal || !manager || typeof runner !== "function") return null;
+
+  const coordHandle = manager.spawnParallel(
+    {
+      label: `Coordinator: ${cleanGoal}`,
+      prompt:
+        `Break this goal into 2 to 4 specialized agents for parallel execution. ` +
+        `Reply with JSON only in the form {"agents":[{"role":"ShortRole","prompt":"Concrete task"}]}.\n\nGoal: ${cleanGoal}`,
+      target,
+      engine: defaultEngine,
+    },
+    runner,
+  );
+  let planText = "";
+  try {
+    planText = await coordHandle.promise;
+  } catch {
+    planText = "";
+  }
+
+  const specs = parseTeamPlan(planText, cleanGoal, target);
+  const specialistHandles = specs.map((spec) => ({
+    role: spec.role,
+    handle: manager.spawnParallel(
+      {
+        label: `${spec.role}: ${cleanGoal}`,
+        prompt: spec.prompt,
+        target: spec.target ?? target,
+        engine: targetToEngine(spec.target ?? target, defaultEngine),
+      },
+      runner,
+    ),
+  }));
+
+  const settled = await Promise.allSettled(
+    specialistHandles.map((entry) => entry.handle.promise),
+  );
+  const results = specialistHandles
+    .map((entry, idx) => ({
+      role: entry.role,
+      ok: settled[idx].status === "fulfilled",
+      text:
+        settled[idx].status === "fulfilled"
+          ? String(settled[idx].value || "")
+          : "",
+    }))
+    .filter((entry) => entry.ok && entry.text.trim());
+
+  if (!results.length) {
+    return { text: "", agents: [] };
+  }
+
+  const summaryInput = results
+    .map((r) => `## ${r.role}\n${r.text}`)
+    .join("\n\n");
+  const synthHandle = manager.spawnParallel(
+    {
+      label: `Synthesizer: ${cleanGoal}`,
+      prompt:
+        `Combine these specialist agent outputs into one concise, actionable answer in the user's language (Telugu or English, matching the goal).\n\n` +
+        `Goal: ${cleanGoal}\n\n${summaryInput}`,
+      target,
+      engine: defaultEngine,
+    },
+    runner,
+  );
+  const finalText = await synthHandle.promise;
+  const output = { text: String(finalText || ""), agents: results };
+  onComplete?.(output);
+  return output;
+}
+
 module.exports = {
   ParallelManager,
   parseParallelCommand,
+  parseTeamCommand,
+  parseTeamPlan,
+  detectLocalInkling,
+  orchestrateTeam,
   createParallelRunner,
   readChatStream,
 };

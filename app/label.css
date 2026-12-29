@@ -97,64 +97,212 @@
   /* Centered with margins, so arriving can still scale it. */
   margin: -13.5px 0 0 -13.5px;
 }
-/* Opensky's own pointer. It points up and to the left, like the one people
-   know. The margins put its tip on the exact coordinate. Leave transform
-   to movePointer so the first fade cannot move it to the window origin. */
+/* Anika's Skydive / Jarvis HUD cursor. Zero-size anchor sits directly on the
+   exact target coordinate; the 48x48 centered SVG puts (0, 0) on the tip. */
 .pointer {
   animation: pointer-fade var(--motion-quick) var(--ease-out);
-  filter: drop-shadow(0 0 7px var(--color-glow))
+  filter: drop-shadow(0 0 8px var(--color-glow))
     drop-shadow(0 0 18px var(--color-glow));
-  height: 34px;
+  height: 0;
   left: 0;
-  margin: -2px 0 0 -16px;
+  margin: 0;
   position: absolute;
   top: 0;
   transition: transform var(--motion-quick) var(--ease-out);
-  width: 34px;
+  width: 0;
 }
 .pointer.slow {
   transition-duration: var(--motion-arrive);
 }
-.pointer svg {
-  overflow: visible;
-  transform: rotate(-38deg);
-  transform-origin: 50% 20%;
-  width: 34px;
-}
-/* The outer edge of the curved peak is at (68.43, 23.23) in the SVG.
-   Rotate and press around that same point in the 34px drawing. */
 .windows .pointer {
-  --tip-x: 18.81px;
-  --tip-y: 1.076px;
-  margin: calc(-1 * var(--tip-y)) 0 0 calc(-1 * var(--tip-x));
+  margin: 0;
 }
-.windows .pointer svg {
-  display: block;
-  transform-origin: var(--tip-x) var(--tip-y);
+.pointer .cursor-svg {
+  height: 48px;
+  left: -24px;
+  overflow: visible;
+  position: absolute;
+  top: -24px;
+  width: 48px;
 }
-.pointer.tap svg {
-  animation: tap var(--motion-quick);
+.pointer .arc-outer {
+  animation: jarvis-spin 3.2s linear infinite;
+  fill: none;
+  stroke: var(--color-ice);
+  stroke-dasharray: 24 10 8 10;
+  stroke-linecap: round;
+  stroke-width: 1.7;
+  transform-origin: 0 0;
 }
-.pointer path {
+.pointer .arc-inner {
+  animation: jarvis-spin-rev 4.4s linear infinite;
+  fill: none;
+  stroke: var(--color-accent);
+  stroke-dasharray: 12 8;
+  stroke-linecap: round;
+  stroke-width: 1.2;
+  transform-origin: 0 0;
+}
+.pointer .orb-halo {
+  animation: jarvis-breathe 2.2s ease-in-out infinite;
+  fill: var(--color-glow);
+  opacity: 0.35;
+  transform-origin: 0 0;
+}
+.pointer .reticle-brackets {
+  fill: none;
+  stroke: var(--color-ice);
+  stroke-linecap: round;
+  stroke-width: 1.8;
+}
+.pointer .core-tip {
   fill: var(--color-accent);
-  fill-opacity: 0.82;
   stroke: var(--color-primary);
   stroke-linejoin: round;
-  stroke-width: 7;
+  stroke-width: 1.5;
+  transform-origin: 0 0;
+}
+.pointer .core-dot {
+  fill: var(--color-ice);
+  transform-origin: 0 0;
+}
+.pointer .pulse {
+  fill: none;
+  opacity: 0;
+  stroke: var(--color-ice);
+  stroke-width: 1.8;
+  transform-origin: 0 0;
+}
+.pointer.state-thinking .arc-outer {
+  animation-duration: 1.1s;
+}
+.pointer.state-speaking .cursor-svg {
+  animation: jarvis-speak-glow 1.2s ease-in-out infinite;
+  filter: drop-shadow(0 0 10px var(--color-ice))
+    drop-shadow(0 0 22px var(--color-glow));
+}
+.pointer.state-speaking .core-dot {
+  animation: jarvis-breathe 0.9s ease-in-out infinite;
+}
+.pointer.tap .core-tip,
+.pointer.tap .core-dot {
+  animation: jarvis-tap var(--motion-quick) var(--ease-out);
+}
+.pointer.tap .pulse {
+  animation: jarvis-pulse 360ms var(--ease-out);
+}
+.cursor-hud {
+  align-items: center;
+  background: var(--color-surface-solid);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-pill);
+  box-shadow: 0 4px 16px var(--color-shadow);
+  color: var(--color-text);
+  display: inline-flex;
+  font-family: system-ui, sans-serif;
+  font-size: var(--size-caption);
+  font-weight: 600;
+  gap: 6px;
+  left: 22px;
+  line-height: 1.2;
+  max-width: 220px;
+  overflow: hidden;
+  padding: 4px 10px;
+  position: absolute;
+  top: 14px;
+  white-space: nowrap;
+}
+.cursor-hud[hidden] {
+  display: none !important;
+}
+.pointer.flip-x .cursor-hud {
+  left: auto;
+  right: 22px;
+}
+.pointer.flip-y .cursor-hud {
+  bottom: 14px;
+  top: auto;
+}
+.hud-dot {
+  background: var(--color-ice);
+  border-radius: var(--radius-pill);
+  flex: 0 0 auto;
+  height: 7px;
+  width: 7px;
+}
+.hud-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pointer.state-listening .hud-dot {
+  animation: jarvis-breathe 1.1s ease-in-out infinite;
+  background: var(--color-warn);
+}
+.pointer.state-speaking .hud-dot,
+.pointer.state-thinking .hud-dot {
+  animation: jarvis-breathe 0.9s ease-in-out infinite;
 }
 @keyframes pointer-fade {
   from {
     opacity: 0;
   }
 }
-@keyframes tap {
+@keyframes jarvis-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes jarvis-spin-rev {
+  to {
+    transform: rotate(-360deg);
+  }
+}
+@keyframes jarvis-breathe {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(0.92);
+  }
   50% {
-    transform: rotate(-38deg) scale(0.78);
+    opacity: 1;
+    transform: scale(1.12);
+  }
+}
+@keyframes jarvis-speak-glow {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+@keyframes jarvis-tap {
+  50% {
+    transform: scale(0.8);
+  }
+}
+@keyframes jarvis-pulse {
+  from {
+    opacity: 0.95;
+    transform: scale(0.7);
+  }
+  to {
+    opacity: 0;
+    transform: scale(3.4);
   }
 }
 @media (prefers-reduced-motion: reduce) {
   .pointer,
-  .pointer.tap svg {
+  .pointer .arc-outer,
+  .pointer .arc-inner,
+  .pointer .orb-halo,
+  .pointer .cursor-svg,
+  .pointer .core-dot,
+  .pointer .hud-dot,
+  .pointer.tap .core-tip,
+  .pointer.tap .core-dot,
+  .pointer.tap .pulse {
     animation: none;
     transition: none;
   }

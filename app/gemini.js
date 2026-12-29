@@ -162,6 +162,7 @@ class Gemini {
       this.model,
       this.preferences,
       modelTool(this),
+      this.speakReplies === true,
     );
     this.rate = this.wire.rate;
     this.seen = new Set();
@@ -460,6 +461,9 @@ class Gemini {
     const turn = this.turn;
     // Never let a frame, a greeting or a late response initiate desktop input.
     if (!turn || turn.preparing) return;
+    if (this.speakReplies === true && Array.isArray(e.audio)) {
+      for (const chunk of e.audio) this.speak?.(chunk);
+    }
     if (e.transcript && this.streaming) {
       // Google streams input transcription in fragments; OpenRouter sends it whole.
       turn.heard = this.direct
@@ -710,6 +714,7 @@ class Gemini {
     this.turn.controller.abort();
     this.turn = null;
     clearTimeout(this.timer);
+    this.speakStop?.();
     this.cancel();
     this.done("Listening…");
   }
