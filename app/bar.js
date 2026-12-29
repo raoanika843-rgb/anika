@@ -14,6 +14,7 @@ const player =
         markTts: () => {},
         isSpeaking: () => false,
       };
+let ttsActive = false;
 function speakText(text) {
   if (
     !prefs?.speakReplies ||
@@ -21,7 +22,15 @@ function speakText(text) {
   )
     return;
   const plain = withoutMarks(text || "").trim();
-  if (!plain || typeof speechSynthesis === "undefined") return;
+  if (!plain) return;
+  if (typeof sky?.send === "function") {
+    ttsActive = true;
+    player.markTts(true);
+    sky.send("speakText", plain);
+    setTimeout(() => player.markTts(false), 1200);
+    return;
+  }
+  if (typeof speechSynthesis === "undefined") return;
   try {
     speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(plain);
@@ -584,6 +593,10 @@ function releaseDisplay() {
 function reset() {
   version++;
   player.stop();
+  if (ttsActive) {
+    ttsActive = false;
+    sky.send?.("speakStop");
+  }
   panel.classList.toggle("speaking", false);
   try {
     speechSynthesis?.cancel();
@@ -1183,6 +1196,7 @@ sky.on("ui", async (name, data) => {
       }
       break;
     case "speakStop":
+      ttsActive = false;
       panel.classList.toggle("speaking", false);
       player.stop();
       try {

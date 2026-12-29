@@ -55,7 +55,12 @@
         createContext ||
         (() => {
           const Ctor = globalThis.AudioContext || globalThis.webkitAudioContext;
-          return Ctor ? new Ctor({ sampleRate }) : null;
+          if (!Ctor) return null;
+          try {
+            return new Ctor({ sampleRate });
+          } catch {
+            return new Ctor();
+          }
         });
       this.ctx = null;
       this.nextTime = 0;

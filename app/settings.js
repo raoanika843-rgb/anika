@@ -589,6 +589,14 @@ const pages = {
         attempt((on) => set("autonomy", on)),
       ),
       toggles(
+        tr("Auto-run safe scripts"),
+        tr(
+          "Runs non-destructive PowerShell/shell scripts without asking. Destructive commands still ask or are blocked.",
+        ),
+        prefs.autoRunScripts,
+        attempt((on) => set("autoRunScripts", on)),
+      ),
+      toggles(
         tr("Queue typed tasks"),
         tr(
           "Typed requests wait their turn instead of replacing the current one.",
@@ -607,14 +615,14 @@ const pages = {
             [3, "3x"],
             [5, "5x"],
           ],
-          prefs.speedBoost || 2,
+          prefs.speedBoost || 5,
           attempt((value) => set("speedBoost", Number(value))),
         ),
       ),
       section(
         "parallelLimit",
         tr("Parallel agents"),
-        String(prefs.maxParallelTasks || 3),
+        String(prefs.maxParallelTasks || 5),
       ),
       tip(
         tr(
@@ -633,9 +641,9 @@ const pages = {
         [1, 2, 3, 4, 5, 6].map((n) => ({
           value: n,
           title: String(n),
-          badge: n === 3 ? tr("Suggested") : "",
+          badge: n === 5 ? tr("Suggested") : "",
         })),
-        prefs.maxParallelTasks || 3,
+        prefs.maxParallelTasks || 5,
         attempt((n) => set("maxParallelTasks", n)),
       ),
       tip(

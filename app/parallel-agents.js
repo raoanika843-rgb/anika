@@ -18,13 +18,10 @@ function normalizePreview(text) {
     .slice(-PREVIEW_LIMIT);
 }
 
-// Parse `/bg ...` or `/parallel ...` commands, splitting multiple tasks on `;;`.
+// Parse `/bg ...`, `/parallel ...`, or `/5x ...` commands, splitting multiple tasks on `;;`.
 // Each segment may start with `@openai `, `@gemini `, or `@inkling ` to pick its engine.
-function parseParallelCommand(input) {
-  if (typeof input !== "string") return null;
-  const match = /^\/(?:bg|parallel)\s+([\s\S]+)$/i.exec(input.trim());
-  if (!match) return null;
-  const tasks = match[1]
+function parseParallelSegments(body) {
+  return String(body || "")
     .split(";;")
     .map((segment) => segment.trim())
     .filter(Boolean)
@@ -39,10 +36,43 @@ function parseParallelCommand(input) {
       return { target: null, prompt: segment };
     })
     .filter((entry) => entry.prompt.length > 0);
-  return tasks.length ? tasks : null;
 }
 
-function parseTeamCommand(input, { voice = false } = {}) {
+function parseParallelCommand(input, { voice = false } = {}) {
+  if (typeof input !== "string") return null;
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+  const match = /^\/(?:bg|parallel|5x)\s+([\s\S]+)$/i.exec(trimmed);
+  if (match) {
+    const tasks = parseParallelSegments(match[1]);
+    return tasks.length ? tasks : null;
+  }
+  if (!voice) return null;
+  const tePrefix = /^బ్యాక్\s*గ్రౌండ్\s*లో\s+([\s\S]+)$/u.exec(trimmed);
+  if (tePrefix && tePrefix[1].trim()) {
+    const tasks = parseParallelSegments(tePrefix[1]);
+    return tasks.length ? tasks : null;
+  }
+  const teSuffix =
+    /^([\s\S]+?)\s+బ్యాక్\s*గ్రౌండ్\s*లో(?:\s+చెయ్యి|\s+చేయి|\s+రన్\s+చెయ్యి)?[.!?]?$/u.exec(
+      trimmed,
+    );
+  if (teSuffix && teSuffix[1].trim()) {
+    const tasks = parseParallelSegments(teSuffix[1]);
+    return tasks.length ? tasks : null;
+  }
+  const enPrefix =
+    /^(?:in the background|run in (?:the )?background)[,:\s]+([\s\S]+)$/i.exec(
+      trimmed,
+    );
+  if (enPrefix && enPrefix[1].trim()) {
+    const tasks = parseParallelSegments(enPrefix[1]);
+    return tasks.length ? tasks : null;
+  }
+  return null;
+}
+
+function parseTeamCommand(input, { voice = false, natural = false } = {}) {
   if (typeof input !== "string") return null;
   const trimmed = input.trim();
   if (!trimmed) return null;
@@ -56,13 +86,15 @@ function parseTeamCommand(input, { voice = false } = {}) {
     }
     return body ? { target: null, goal: body } : null;
   }
-  if (!voice) return null;
+  if (!voice && !natural) return null;
   const en =
-    /^(?:please\s+)?(?:build|create|spin\s+up|launch|start|run|make|prepare)\s+(?:me\s+)?(?:an?\s+)?(?:autonomous\s+|efficient\s+)?(?:agent\s+(?:system|team|swarm)|multi-?agent\s+(?:system|team)|parallel\s+agents)\b[\s:,-]*(.*)$/i.exec(
+    /\b(?:(?:build|create|spin\s+up|launch|start|run|make|prepare|spawn)\s+(?:me\s+)?(?:an?\s+)?(?:autonomous\s+|efficient\s+|multiple\s+|parallel\s+|5\s+|five\s+)?agents?\b|(?:multiple|parallel|5|five)\s+agents?\b|agent\s+(?:system|team|swarm)\b|multi-?agent\b|5x\s*multi-?task|multi-?task(?:ing)?\s+(?:at\s+)?5x)/i;
+  if (en.test(trimmed)) return { target: null, goal: trimmed };
+  if (
+    /(?:మల్టిపుల్\s*ఏజెంట్|ఏజెంట్(?:స్|లు|లను)?\s*(?:క్రియేట్|తయారు|స్టార్ట్|రన్)|ఏజెంట్\s*(?:సిస్టమ్|టీమ్|స్వార్మ్)|మల్టీ\s*ఏజెంట్|మల్టీ\s*టాస్కింగ్|ఐదు\s*ఏజెంట్|5x\s*(?:మల్టీ\s*టాస్కింగ్|లో))/u.test(
       trimmed,
-    );
-  if (en) return { target: null, goal: trimmed };
-  if (/(?:ఏజెంట్\s*(?:సిస్టమ్|టీమ్|స్వార్మ్)|మల్టీ\s*ఏజెంట్\s*సిస్టమ్)/.test(trimmed)) {
+    )
+  ) {
     return { target: null, goal: trimmed };
   }
   return null;
@@ -121,7 +153,7 @@ function parseTeamPlan(text, goal, defaultTarget = null) {
       .toLowerCase();
     const target = allowedTargets.has(rawTarget) ? rawTarget : defaultTarget;
     agents.push({ role, prompt, target });
-    if (agents.length >= 4) break;
+    if (agents.length >= 5) break;
   }
   return agents.length >= 2 ? agents : fallbackTeamPlan(goal, defaultTarget);
 }
@@ -228,10 +260,7 @@ function createParallelRunner({
     const baseUrl = String(getBaseUrl() || "").replace(/\/+$/, "");
     const instructions = String(getInstructions() || "").trim();
 
-    const useGemini =
-      target === "gemini" ||
-      (target == null && ["google", "gemini"].includes(provider));
-    if (useGemini) {
+    const runGemini = async () => {
       const key = getApiKey("google") || getApiKey("gemini");
       if (!key) throw Error("Check your Google API key.");
       const model = getModel("google") || "gemini-4-neon";
@@ -254,26 +283,20 @@ function createParallelRunner({
       if (!res.ok) throw Error("Parallel request failed.");
       const text = await readChatStream(res, signal, onProgress);
       return { text, engine: "Gemini" };
-    }
+    };
 
-    const noCloudKeys =
-      ["here", "minicpm"].includes(provider) &&
-      !getApiKey("openai") &&
-      !getApiKey("google") &&
-      !getApiKey("gemini");
-    const useCompatible =
-      target === "inkling" ||
-      (target !== "openai" &&
-        (["ollama", "studio", "custom", "openrouter"].includes(provider) ||
-          noCloudKeys));
-
-    if (useCompatible) {
+    const runCompatible = async (forceDetected = null) => {
       let url;
       let model;
       let engine;
       const headers = { "Content-Type": "application/json" };
 
-      if (provider === "custom" && baseUrl) {
+      if (forceDetected) {
+        url = forceDetected.url;
+        model = forceDetected.model;
+        engine =
+          /inkling/i.test(model) || target === "inkling" ? "Inkling" : "Local";
+      } else if (provider === "custom" && baseUrl) {
         url = `${baseUrl}/chat/completions`;
         const key = getApiKey("custom");
         if (key) headers.Authorization = `Bearer ${key}`;
@@ -305,6 +328,7 @@ function createParallelRunner({
       }
 
       if (
+        !forceDetected &&
         probeLocal &&
         (target === "inkling" ||
           ["ollama", "studio", "here", "minicpm"].includes(provider))
@@ -332,34 +356,92 @@ function createParallelRunner({
       if (!res.ok) throw Error("Parallel request failed.");
       const text = await readChatStream(res, signal, onProgress);
       return { text, engine };
-    }
+    };
 
-    const key = getApiKey("openai");
-    if (!key) throw Error("Check your OpenAI API key.");
-    const model = getModel("openai") || "gpt-6.1-terra";
-    const res = await fetchImpl("https://api.openai.com/v1/responses", {
-      method: "POST",
-      signal,
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model,
-        stream: true,
-        store: false,
-        instructions,
-        input: prompt,
-      }),
-    });
-    if (!res.ok) throw Error("Parallel request failed.");
-    const message = await readResponse(res, signal, onProgress, "OpenAI");
-    return { text: message?.content || "", engine: "OpenAI" };
+    const runOpenAI = async () => {
+      const key = getApiKey("openai");
+      if (!key) throw Error("Check your OpenAI API key.");
+      const model = getModel("openai") || "gpt-6.1-terra";
+      const res = await fetchImpl("https://api.openai.com/v1/responses", {
+        method: "POST",
+        signal,
+        headers: {
+          Authorization: `Bearer ${key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model,
+          stream: true,
+          store: false,
+          instructions,
+          input: prompt,
+        }),
+      });
+      if (!res.ok) throw Error("Parallel request failed.");
+      const message = await readResponse(res, signal, onProgress, "OpenAI");
+      return { text: message?.content || "", engine: "OpenAI" };
+    };
+
+    if (target === "gemini") return runGemini();
+    if (target === "inkling") return runCompatible();
+    if (target === "openai") return runOpenAI();
+
+    const noCloudKeys =
+      ["here", "minicpm"].includes(provider) &&
+      !getApiKey("openai") &&
+      !getApiKey("google") &&
+      !getApiKey("gemini");
+    const primary = ["google", "gemini"].includes(provider)
+      ? "gemini"
+      : ["ollama", "studio", "custom", "openrouter"].includes(provider) ||
+          noCloudKeys
+        ? "compatible"
+        : "openai";
+
+    const runEngine = (kind) =>
+      kind === "gemini"
+        ? runGemini()
+        : kind === "compatible"
+          ? runCompatible()
+          : runOpenAI();
+
+    try {
+      return await runEngine(primary);
+    } catch (primaryError) {
+      if (signal?.aborted) throw primaryError;
+      const candidates = [];
+      if (
+        primary !== "gemini" &&
+        (getApiKey("google") || getApiKey("gemini"))
+      ) {
+        candidates.push("gemini");
+      }
+      if (primary !== "openai" && getApiKey("openai")) {
+        candidates.push("openai");
+      }
+      if (primary !== "compatible" && probeLocal) {
+        candidates.push("compatible");
+      }
+      for (const fallback of candidates) {
+        if (signal?.aborted) throw primaryError;
+        try {
+          if (fallback === "compatible") {
+            const detected = await detectLocalInkling(fetchImpl, signal);
+            if (!detected) continue;
+            return await runCompatible(detected);
+          }
+          return await runEngine(fallback);
+        } catch {
+          // Try next available fallback engine.
+        }
+      }
+      throw primaryError;
+    }
   };
 }
 
 class ParallelManager {
-  constructor({ maxParallel = 3, maxHistory = 8, onChange = () => {} } = {}) {
+  constructor({ maxParallel = 5, maxHistory = 8, onChange = () => {} } = {}) {
     this.maxHistory = maxHistory;
     this.onChange = onChange;
     this.parallelQueue = new TaskQueue({ maxParallel });
@@ -637,7 +719,7 @@ async function orchestrateTeam({
     {
       label: `Coordinator: ${cleanGoal}`,
       prompt:
-        `Break this goal into 2 to 4 specialized agents for parallel execution. ` +
+        `Break this goal into 2 to 5 specialized agents for parallel execution. ` +
         `Reply with JSON only in the form {"agents":[{"role":"ShortRole","prompt":"Concrete task"}]}.\n\nGoal: ${cleanGoal}`,
       target,
       engine: defaultEngine,

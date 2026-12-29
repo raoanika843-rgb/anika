@@ -1138,6 +1138,20 @@ const korean = {
   "Agent team started. Watch the Agents drawer.":
     "에이전트 팀이 시작되었습니다. 에이전트 서랍을 확인하세요.",
   "Check your Google API key.": "Google API 키를 확인하세요.",
+  "Auto-run safe scripts": "안전한 스크립트 자동 실행",
+  "Runs non-destructive PowerShell/shell scripts without asking. Destructive commands still ask or are blocked.":
+    "비파괴적 PowerShell/셸 스크립트를 묻지 않고 실행합니다. 위험한 명령은 계속 확인하거나 차단합니다.",
+  "Saved to Anika memory.": "Anika 메모리에 저장했습니다.",
+  "No memories saved yet.": "아직 저장된 메모리가 없습니다.",
+  "Cleared matching memories.": "일치하는 메모리를 삭제했습니다.",
+  "Running in the background. Watch the Agents drawer.":
+    "백그라운드에서 실행 중입니다. 에이전트 서랍을 확인하세요.",
+  "Opening website…": "웹사이트 여는 중…",
+  "Running script…": "스크립트 실행 중…",
+  "Starting agents…": "에이전트를 시작하는 중…",
+  "Empty command.": "빈 명령입니다.",
+  "Unsupported web address": "지원되지 않는 웹 주소",
+  "Blocked destructive command": "위험한 명령이 차단되었습니다",
   Parallel: "병렬",
   Desktop: "데스크톱",
   "{count} running": "{count}개 실행 중",
@@ -2240,6 +2254,20 @@ const simplifiedChinese = {
   "Agent team started. Watch the Agents drawer.":
     "智能体团队已启动，请查看智能体面板。",
   "Check your Google API key.": "请检查你的 Google API 密钥。",
+  "Auto-run safe scripts": "自动运行安全脚本",
+  "Runs non-destructive PowerShell/shell scripts without asking. Destructive commands still ask or are blocked.":
+    "无需询问即可运行非破坏性 PowerShell/shell 脚本。危险命令仍会询问或被阻止。",
+  "Saved to Anika memory.": "已保存到 Anika 记忆。",
+  "No memories saved yet.": "尚未保存任何记忆。",
+  "Cleared matching memories.": "已清除匹配的记忆。",
+  "Running in the background. Watch the Agents drawer.":
+    "正在后台运行，请查看智能体面板。",
+  "Opening website…": "正在打开网站…",
+  "Running script…": "正在运行脚本…",
+  "Starting agents…": "正在启动智能体…",
+  "Empty command.": "空命令。",
+  "Unsupported web address": "不支持的网址",
+  "Blocked destructive command": "已阻止破坏性命令",
   Parallel: "并行",
   Desktop: "桌面",
   "{count} running": "{count} 个运行中",
@@ -3343,6 +3371,20 @@ const traditionalChinese = {
   "Agent team started. Watch the Agents drawer.":
     "代理團隊已啟動，請檢視代理面板。",
   "Check your Google API key.": "請檢查你的 Google API 金鑰。",
+  "Auto-run safe scripts": "自動執行安全指令碼",
+  "Runs non-destructive PowerShell/shell scripts without asking. Destructive commands still ask or are blocked.":
+    "無需詢問即可執行非破壞性 PowerShell/shell 指令碼。危險命令仍會詢問或被封鎖。",
+  "Saved to Anika memory.": "已儲存到 Anika 記憶。",
+  "No memories saved yet.": "尚未儲存任何記憶。",
+  "Cleared matching memories.": "已清除符合的記憶。",
+  "Running in the background. Watch the Agents drawer.":
+    "正在背景執行，請檢視代理面板。",
+  "Opening website…": "正在開啟網站…",
+  "Running script…": "正在執行指令碼…",
+  "Starting agents…": "正在啟動代理…",
+  "Empty command.": "空白指令。",
+  "Unsupported web address": "不支援的網址",
+  "Blocked destructive command": "已封鎖破壞性命令",
   Parallel: "並行",
   Desktop: "桌面",
   "{count} running": "{count} 個執行中",

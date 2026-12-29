@@ -212,6 +212,7 @@ class Guard {
     delay = wait,
     reviewMode = () => "all",
     autonomy = () => false,
+    autoRunScripts = () => false,
     confirmActions = () => ["pay", "delete", "send"],
     front = () => null,
     clicks = () => null,
@@ -247,6 +248,7 @@ class Guard {
       delay,
       reviewMode,
       autonomy,
+      autoRunScripts,
       confirmActions,
       front,
       clicks,
@@ -272,9 +274,11 @@ class Guard {
     return shouldAskForAction({
       reviewMode: this.reviewMode(),
       autonomy: Boolean(this.autonomy?.()),
+      autoRunScripts: Boolean(this.autoRunScripts?.()),
       confirmActions: this.confirmActions?.(),
       kind,
       hasNumber: item?.number != null,
+      step,
     });
   }
   reset(keepAccess = false, options) {

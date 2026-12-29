@@ -488,6 +488,7 @@ function cost(
   const item = command(target);
   const { action } = step;
   if (action === "record") found.push("record");
+  if (action === "run_script") found.push("run");
   if (declared.includes(step.effect)) found.push(step.effect);
   if (action === "click" || action === "double_click") {
     const kind = named(item?.name, around);

@@ -2,7 +2,7 @@
 // Real desktop inputs run inside AsyncMutex so overlapping agents never
 // interleave mouse/keyboard actions mid-step.
 
-const DEFAULT_MAX_PARALLEL_TASKS = 3;
+const DEFAULT_MAX_PARALLEL_TASKS = 5;
 
 class AsyncMutex {
   constructor() {

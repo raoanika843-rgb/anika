@@ -141,7 +141,7 @@ test("Sarathi defaults, sanitization, setOption validation, and Telugu language 
   assert.throws(() => setOption({}, "maxParallelTasks", "3"));
   assert.equal(
     applySarathiDefaults({ maxParallelTasks: 99 }).maxParallelTasks,
-    3,
+    5,
   );
   assert.equal(setOption({}, "voiceName", "coral").voiceName, "coral");
   assert.throws(() => setOption({}, "voiceName", "invalid"));
@@ -449,7 +449,7 @@ test("createParallelRunner routes to OpenAI Responses API and Inkling OpenAI-com
 test("cursorStyle and speedBoost defaults, validation, and fallback", () => {
   const defaults = applySarathiDefaults({});
   assert.equal(defaults.cursorStyle, "jarvis");
-  assert.equal(defaults.speedBoost, 2);
+  assert.equal(defaults.speedBoost, 5);
 
   assert.equal(setOption({}, "cursorStyle", "orb").cursorStyle, "orb");
   assert.equal(setOption({}, "cursorStyle", "reticle").cursorStyle, "reticle");
@@ -464,7 +464,7 @@ test("cursorStyle and speedBoost defaults, validation, and fallback", () => {
   }
   assert.throws(() => setOption({}, "speedBoost", 4));
   assert.throws(() => setOption({}, "speedBoost", "2"));
-  assert.equal(applySarathiDefaults({ speedBoost: 99 }).speedBoost, 2);
+  assert.equal(applySarathiDefaults({ speedBoost: 99 }).speedBoost, 5);
 });
 
 test("overlay.js renders Jarvis HUD cursor styles, live cursor_hud, and tap while keeping single append", () => {
@@ -753,4 +753,320 @@ test("parseTeamCommand, parseTeamPlan, and orchestrateTeam run Coordinator -> Sp
   assert.equal(completed.text, "Final squad answer");
   assert.ok(seen.includes("plan task"));
   assert.ok(seen.includes("code task"));
+});
+
+test("tts.js transliterates Telugu, cleans speech text, and passes safe env vars to System.Speech", async () => {
+  const {
+    teluguToPhonetic,
+    cleanSpeechText,
+    SystemSpeaker,
+  } = require("../app/tts");
+  const phonetic = teluguToPhonetic("నమస్తే");
+  assert.ok(phonetic.length > 0);
+  assert.doesNotMatch(phonetic, /[\u0C00-\u0C7F]/);
+
+  const cleaned = cleanSpeechText(
+    "Check ```const x = 1;``` and [docs](https://example.com) **now**!",
+  );
+  assert.doesNotMatch(cleaned, /const x|https:\/\/|\*\*/);
+  assert.match(cleaned, /docs/);
+
+  const calls = [];
+  const fakeProc = new EventEmitter();
+  fakeProc.kill = () => {
+    fakeProc.killed = true;
+    fakeProc.emit("close", 0);
+  };
+  const speaker = new SystemSpeaker({
+    platform: "win32",
+    spawnImpl: (cmd, args, opts) => {
+      calls.push({ cmd, args, env: opts.env });
+      queueMicrotask(() => fakeProc.emit("close", 0));
+      return fakeProc;
+    },
+  });
+  await speaker.speak("నమస్తే అనిక");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cmd, "powershell.exe");
+  assert.equal(calls[0].env.ANIKA_TTS_TEXT, "నమస్తే అనిక");
+  assert.ok(calls[0].env.ANIKA_TTS_PHONETIC.length > 0);
+  speaker.stop();
+});
+
+test("script-runner.js blocks catastrophic commands, flags risky scripts, sanitizes env, parses /run, and executes safe commands", async () => {
+  const {
+    isCatastrophicCommand,
+    isRiskyScript,
+    sanitizeEnv,
+    parseRunCommand,
+    runScript,
+  } = require("../app/script-runner");
+
+  assert.equal(isCatastrophicCommand("rm -rf /"), true);
+  assert.equal(isCatastrophicCommand("format c:"), true);
+  assert.equal(isCatastrophicCommand("del /s /q c:\\"), true);
+  assert.equal(isCatastrophicCommand("echo hello"), false);
+
+  assert.equal(isRiskyScript("Remove-Item foo.txt"), true);
+  assert.equal(isRiskyScript("sudo apt update"), true);
+  assert.equal(isRiskyScript("iex (irm https://x)"), true);
+  assert.equal(isRiskyScript("Get-Date"), false);
+  assert.equal(isRiskyScript("echo hi"), false);
+
+  const cleanEnv = sanitizeEnv({
+    PATH: "/usr/bin",
+    OPENAI_API_KEY: "secret",
+    GITHUB_TOKEN: "tok",
+    MY_SECRET: "hide",
+    OPENSKY_CUSTOM_API_KEY: "hide",
+  });
+  assert.equal(cleanEnv.PATH, "/usr/bin");
+  assert.equal(cleanEnv.OPENAI_API_KEY, undefined);
+  assert.equal(cleanEnv.GITHUB_TOKEN, undefined);
+  assert.equal(cleanEnv.MY_SECRET, undefined);
+  assert.equal(cleanEnv.OPENSKY_CUSTOM_API_KEY, undefined);
+
+  assert.deepEqual(parseRunCommand("/run echo hi"), {
+    shell: "run",
+    command: "echo hi",
+  });
+  assert.deepEqual(parseRunCommand("/ps Get-Date"), {
+    shell: "ps",
+    command: "Get-Date",
+  });
+  assert.deepEqual(parseRunCommand("/sh ls -la"), {
+    shell: "sh",
+    command: "ls -la",
+  });
+  assert.equal(parseRunCommand("echo hi"), null);
+
+  await assert.rejects(runScript("rm -rf /"), /Blocked destructive command/);
+  if (process.platform !== "win32") {
+    const out = await runScript("echo ok");
+    assert.equal(out.ok, true);
+    assert.equal(out.code, 0);
+    assert.match(out.stdout, /ok/);
+  }
+});
+
+test("memory.js persists across reload, scrubs secrets, and parses slash and Telugu voice commands", () => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const {
+    AnikaMemory,
+    parseMemoryCommand,
+    scrubSecrets,
+  } = require("../app/memory");
+
+  const scrubbed = scrubSecrets(
+    "key sk-1234567890abcdef123456 and AIzaSyA1234567890123456789012",
+  );
+  assert.doesNotMatch(scrubbed, /sk-1234|AIzaSyA/);
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "anika-mem-"));
+  const file = path.join(dir, "anika-memory.json");
+  try {
+    const mem = new AnikaMemory(file);
+    mem.remember("User prefers Telugu replies with sk-secretkey1234567890123");
+    mem.recordTask("open chrome", "Opened Chrome");
+
+    const reloaded = new AnikaMemory(file);
+    const prompt = reloaded.formatForPrompt();
+    assert.match(prompt, /User prefers Telugu replies/);
+    assert.doesNotMatch(prompt, /sk-secretkey/);
+    assert.match(prompt, /open chrome/);
+
+    reloaded.forget("Telugu");
+    assert.doesNotMatch(reloaded.formatForPrompt(), /User prefers Telugu/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+
+  assert.deepEqual(parseMemoryCommand("/remember use dark mode"), {
+    action: "remember",
+    text: "use dark mode",
+  });
+  assert.deepEqual(parseMemoryCommand("/memory"), { action: "list" });
+  assert.deepEqual(parseMemoryCommand("/forget all"), {
+    action: "forget",
+    query: "all",
+  });
+  assert.deepEqual(parseMemoryCommand("గుర్తుంచుకో నా పేరు అనిక", { voice: true }), {
+    action: "remember",
+    text: "నా పేరు అనిక",
+  });
+});
+
+test("parallel-agents supports /5x, natural/voice triggers, 5-agent default, 5 specialists, and auto-failover", async () => {
+  assert.deepEqual(parseParallelCommand("/5x @gemini a ;; @openai b"), [
+    { target: "gemini", prompt: "a" },
+    { target: "openai", prompt: "b" },
+  ]);
+  assert.deepEqual(parseParallelCommand("బ్యాక్గ్రౌండ్ లో కోడ్ రాయి", { voice: true }), [
+    { target: null, prompt: "కోడ్ రాయి" },
+  ]);
+  assert.deepEqual(
+    parseParallelCommand("in the background summarize this", { voice: true }),
+    [{ target: null, prompt: "summarize this" }],
+  );
+  assert.equal(
+    parseTeamCommand("create multiple agents for research", { natural: true })
+      ?.goal,
+    "create multiple agents for research",
+  );
+  assert.equal(
+    parseTeamCommand("మల్టిపుల్ ఏజెంట్స్ క్రియేట్ చెయ్యి", { natural: true })?.goal,
+    "మల్టిపుల్ ఏజెంట్స్ క్రియేట్ చెయ్యి",
+  );
+  assert.equal(
+    parseTeamCommand("మల్టీ టాస్కింగ్ 5x చెయ్యి", { voice: true })?.goal,
+    "మల్టీ టాస్కింగ్ 5x చెయ్యి",
+  );
+
+  const mgr = new ParallelManager();
+  assert.equal(mgr.parallelQueue.maxParallel, 5);
+
+  const fivePlan = parseTeamPlan(
+    JSON.stringify({
+      agents: [1, 2, 3, 4, 5, 6].map((i) => ({
+        role: `R${i}`,
+        prompt: `task ${i}`,
+      })),
+    }),
+    "big goal",
+  );
+  assert.equal(fivePlan.length, 5);
+
+  const sse = (delta) =>
+    new Response(
+      `data: {"choices":[{"delta":{"content":"${delta}"}}]}\n\ndata: [DONE]\n\n`,
+      { headers: { "content-type": "text/event-stream" } },
+    );
+
+  // Auto mode fails over from OpenAI -> Gemini when Google key is configured.
+  const failoverRunner = createParallelRunner({
+    getProvider: () => "openai",
+    getApiKey: (id) =>
+      id === "openai" ? "oa-key" : id === "google" ? "gem-key" : "",
+    fetchImpl: async (url) => {
+      if (url.includes("api.openai.com")) {
+        return new Response("rate limit", { status: 429 });
+      }
+      if (url.includes("generativelanguage.googleapis.com")) {
+        return sse("Gemini failover ok");
+      }
+      throw Error("Unexpected URL: " + url);
+    },
+  });
+  const res1 = await failoverRunner("hello");
+  assert.deepEqual(res1, { text: "Gemini failover ok", engine: "Gemini" });
+
+  // Explicit @openai must NOT silently fail over.
+  await assert.rejects(
+    failoverRunner("hello", { target: "openai" }),
+    /Parallel request failed/,
+  );
+
+  // Auto mode falls back to detected local Inkling when cloud fails and no other cloud key exists.
+  const localFailover = createParallelRunner({
+    getProvider: () => "openai",
+    getApiKey: (id) => (id === "openai" ? "oa-key" : ""),
+    probeLocal: true,
+    fetchImpl: async (url) => {
+      if (url.includes("api.openai.com")) {
+        return new Response("down", { status: 503 });
+      }
+      if (url === "http://127.0.0.1:11434/api/tags") {
+        return new Response(
+          JSON.stringify({ models: [{ name: "inkling-2-mini:q4" }] }),
+          { headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url === "http://127.0.0.1:11434/v1/chat/completions") {
+        return sse("Local fallback ok");
+      }
+      throw Error("Unexpected URL: " + url);
+    },
+  });
+  const res2 = await localFailover("hello");
+  assert.deepEqual(res2, { text: "Local fallback ok", engine: "Inkling" });
+});
+
+test("commands, cost, and autoRunScripts gate handle open_url, run_script, and spawn_agents safely", () => {
+  const { validate } = require("../app/commands");
+  const { cost } = require("../app/controls/cost");
+
+  const validUrl = validate([
+    { action: "open_url", text: "https://gemini.google.com", effect: "none" },
+  ]);
+  assert.equal(validUrl[0].text, "https://gemini.google.com/");
+  assert.throws(() =>
+    validate([
+      { action: "open_url", text: "javascript:alert(1)", effect: "none" },
+    ]),
+  );
+  assert.throws(() =>
+    validate([
+      { action: "open_url", text: "http://example.com", effect: "none" },
+    ]),
+  );
+
+  assert.equal(
+    validate([{ action: "run_script", text: "echo hi", effect: "run" }])[0]
+      .text,
+    "echo hi",
+  );
+  assert.throws(() =>
+    validate([{ action: "run_script", text: "rm -rf /", effect: "run" }]),
+  );
+
+  assert.equal(
+    validate([
+      { action: "spawn_agents", text: "  research AI  ", effect: "none" },
+    ])[0].text,
+    "research AI",
+  );
+  assert.throws(() =>
+    validate([{ action: "spawn_agents", text: "   ", effect: "none" }]),
+  );
+
+  assert.equal(cost({ action: "run_script", text: "echo hi" }), "run");
+  assert.equal(
+    cost({ action: "spawn_agents", text: "research", effect: "none" }),
+    null,
+  );
+
+  const safeStep = { action: "run_script", text: "Get-Date" };
+  const riskyStep = { action: "run_script", text: "Remove-Item test.txt" };
+  assert.equal(
+    shouldAskForAction({
+      reviewMode: "matters",
+      autonomy: true,
+      kind: "run",
+      autoRunScripts: false,
+      step: safeStep,
+    }),
+    true,
+  );
+  assert.equal(
+    shouldAskForAction({
+      reviewMode: "matters",
+      autonomy: true,
+      kind: "run",
+      autoRunScripts: true,
+      step: safeStep,
+    }),
+    false,
+  );
+  assert.equal(
+    shouldAskForAction({
+      reviewMode: "matters",
+      autonomy: true,
+      kind: "run",
+      autoRunScripts: true,
+      step: riskyStep,
+    }),
+    true,
+  );
 });

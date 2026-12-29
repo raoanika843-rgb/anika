@@ -20,6 +20,7 @@ const options = {
   cursorStyle: isValidCursorStyle,
   speedBoost: isValidSpeedBoost,
   autonomy: flag,
+  autoRunScripts: flag,
   queueTasks: flag,
   maxParallelTasks: isValidMaxParallel,
   confirmActions: isValidConfirmActions,

@@ -91,6 +91,8 @@ function question(
   // What the click, key or text does, in the plainest terms we have.
   const effect = () => {
     if (action === "type") return "“" + visible(step.text) + "”";
+    if (action === "run_script" || action === "open_url")
+      return visible(step.text);
     if (action === "press") return pressing();
     if (name) return clicking();
     return tr(
@@ -119,7 +121,12 @@ function question(
     no = "Don’t send";
   } else if (kind === "run") {
     title = tr("Run this command?");
-    details = action === "type" ? effect() : words ? visible(words) : effect();
+    details =
+      action === "type" || action === "run_script"
+        ? effect()
+        : words
+          ? visible(words)
+          : effect();
     no = "Don’t run";
   } else if (kind === "move") {
     title = tr("Move or rename this?");

@@ -193,6 +193,7 @@
 }
 .cursor-hud {
   align-items: center;
+  animation: anika-hud-in var(--motion-quick) var(--ease-out);
   background: var(--color-surface-solid);
   border: 1px solid var(--color-line);
   border-radius: var(--radius-pill);
@@ -210,6 +211,9 @@
   padding: 4px 10px;
   position: absolute;
   top: 14px;
+  transition:
+    border-color var(--motion-quick),
+    box-shadow var(--motion-quick);
   white-space: nowrap;
 }
 .cursor-hud[hidden] {
@@ -234,13 +238,36 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.pointer.state-acting .arc-outer {
+  animation-duration: 1.5s;
+}
+.pointer.state-acting .reticle-brackets {
+  animation: jarvis-breathe 1.4s ease-in-out infinite;
+  transform-origin: 0 0;
+}
+.pointer.state-listening .arc-inner {
+  animation-duration: 1.8s;
+  stroke: var(--color-warn);
+}
 .pointer.state-listening .hud-dot {
   animation: jarvis-breathe 1.1s ease-in-out infinite;
   background: var(--color-warn);
 }
+.pointer.state-speaking .cursor-hud {
+  border-color: var(--color-ice);
+  box-shadow:
+    0 0 14px var(--color-glow),
+    0 4px 16px var(--color-shadow);
+}
 .pointer.state-speaking .hud-dot,
 .pointer.state-thinking .hud-dot {
   animation: jarvis-breathe 0.9s ease-in-out infinite;
+}
+@keyframes anika-hud-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.96);
+  }
 }
 @keyframes pointer-fade {
   from {
@@ -294,12 +321,14 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .pointer,
+  .cursor-hud,
   .pointer .arc-outer,
   .pointer .arc-inner,
   .pointer .orb-halo,
   .pointer .cursor-svg,
   .pointer .core-dot,
   .pointer .hud-dot,
+  .pointer.state-acting .reticle-brackets,
   .pointer.tap .core-tip,
   .pointer.tap .core-dot,
   .pointer.tap .pulse {

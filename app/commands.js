@@ -6,6 +6,7 @@ const {
 } = require("./languages");
 const { shortcut } = require("./shortcuts");
 const { windowsApps } = require("./windows-apps");
+const { isCatastrophicCommand } = require("./script-runner");
 const folders = ["desktop", "downloads", "documents", "pictures", "videos"];
 const programs = {
   calendar: ["Calendar", "outlookcal:"],
@@ -58,7 +59,7 @@ function appName(text) {
 }
 // Keep the initial instructions and first-call correction in sync.
 const openHint =
-  "Use open only for listed app and folder names. It cannot search. For an unlisted app, use a clearly identified icon on the current screen or explain the limitation. Never substitute a different app. For a website, open browser, press primary+l, type its address and press enter.";
+  "Use open only for listed app and folder names. For a website, open browser or use open_url with an https:// address (e.g. https://gemini.google.com). For an unlisted app, use a clearly identified icon on the current screen or explain the limitation. Never substitute a different app.";
 const shortcutHint =
   "Use press for one key or chord such as down, enter, primary+l or primary+c. Modifiers (primary for Cmd or Ctrl, ctrl, alt, shift, meta) cannot be pressed alone.";
 
@@ -312,6 +313,9 @@ class LocalCommands {
 }
 const actions = [
   "open",
+  "open_url",
+  "run_script",
+  "spawn_agents",
   "move",
   "click",
   "double_click",
@@ -337,7 +341,7 @@ const longPause =
 const tool = {
   type: "function",
   name: "desktop",
-  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
+  description: `Perform 1–${maxSteps} ordered actions per call, including waits. All positions and dimensions use 0 to 1000 on each axis. Use open_url to open any https:// website in one step. Use run_script (with effect "run") to write code, create files, or run PowerShell/shell commands and receive output. Use spawn_agents (with effect "none" and the goal in text) to launch Anika's built-in 5x multi-agent background team (Coordinator -> up to 5 parallel Specialists -> Synthesizer) without touching the desktop. For copy_region give x, y, w and h of the requested image. To copy text, use the app's Copy command. Inspect the new screen before the next batch.`,
   parameters: {
     type: "object",
     required: ["steps"],
@@ -535,18 +539,59 @@ function validate(steps) {
       delete s.key;
     }
     if (
-      ["open", "type", "press", "label"].includes(a) &&
+      [
+        "open",
+        "type",
+        "press",
+        "label",
+        "open_url",
+        "run_script",
+        "spawn_agents",
+      ].includes(a) &&
       (typeof s.text !== "string" || !s.text || s.text.length > 5000)
     )
       throw new InvalidPlan(
         "Invalid text",
         "open, type, press and label need text, up to 5000 characters.",
       );
+    if (a === "spawn_agents") {
+      s.text = s.text.trim();
+      if (!s.text)
+        throw new InvalidPlan(
+          "Invalid text",
+          "open, type, press and label need text, up to 5000 characters.",
+        );
+    }
     if (a === "open") {
       const name = appName(s.text);
       if (!appNames.includes(name))
         throw new UnsupportedCommand("Unsupported app", openHint);
       s.text = name;
+    }
+    if (a === "open_url") {
+      let parsed;
+      try {
+        parsed = new URL(s.text.trim());
+      } catch {
+        throw new UnsupportedCommand(
+          "Unsupported web address",
+          "Use open_url only with a valid https:// address.",
+        );
+      }
+      if (parsed.protocol !== "https:")
+        throw new UnsupportedCommand(
+          "Unsupported web address",
+          "Use open_url only with a valid https:// address.",
+        );
+      s.text = parsed.href;
+    }
+    if (a === "run_script") {
+      if (isCatastrophicCommand(s.text))
+        throw new UnsupportedCommand(
+          "Blocked destructive command",
+          "Destructive system commands are blocked for safety.",
+        );
+      s.text = s.text.trim();
     }
     if (a === "press") {
       s.text = normalizeShortcut(s.text);
@@ -592,7 +637,9 @@ function validate(steps) {
 }
 const mutates = (s) =>
   s.action.includes("click") ||
-  ["type", "press", "scroll", "open"].includes(s.action);
+  ["type", "press", "scroll", "open", "open_url", "run_script"].includes(
+    s.action,
+  );
 // The result of a click, scroll or app change cannot be the picture used to
 // choose a subsequent point. So a plan runs up to that click, and the AI looks
 // again before it decides about the rest.

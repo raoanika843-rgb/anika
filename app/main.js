@@ -73,6 +73,9 @@ const {
   orchestrateTeam,
   createParallelRunner,
 } = require("./parallel-agents");
+const { runScript, parseRunCommand } = require("./script-runner");
+const { AnikaMemory, parseMemoryCommand } = require("./memory");
+const { SystemSpeaker } = require("./tts");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
@@ -722,6 +725,7 @@ const guard = new Guard({
   mouse: () => (ownPointer ? null : pointerAt),
   reviewMode,
   autonomy: () => sarathi().autonomy,
+  autoRunScripts: () => sarathi().autoRunScripts,
   confirmActions: () => sarathi().confirmActions,
   patchMatches,
   leftText,
@@ -735,13 +739,17 @@ const agents = new ParallelManager({
   maxParallel: sarathi().maxParallelTasks,
   onChange: (list) => ui("tasks", list),
 });
+const memory = new AnikaMemory(
+  app?.getPath ? path.join(app.getPath("userData"), "anika-memory.json") : null,
+);
+const speaker = new SystemSpeaker();
 const runParallelPrompt = createParallelRunner({
   getProvider: provider,
   getApiKey: (id) => readKey(id, config, safeStorage, providerEnv),
   getModel: (id) => modelSettings(config, providerEnv)[id] || "",
   getBaseUrl: () => config.customBaseUrl || "",
   getInstructions: () =>
-    [config.preferences, DEFAULT_SPEAK_INSTRUCTIONS]
+    [config.preferences, memory.formatForPrompt(), DEFAULT_SPEAK_INSTRUCTIONS]
       .filter(Boolean)
       .join("\n\n"),
   probeLocal: true,
@@ -1033,6 +1041,7 @@ function settings() {
     slow: !!config.slow,
     reviewMode: reviewMode(),
     autonomy: custom.autonomy,
+    autoRunScripts: custom.autoRunScripts,
     queueTasks: config.queueTasks === true,
     maxParallelTasks: custom.maxParallelTasks,
     confirmActions: custom.confirmActions,
@@ -2071,6 +2080,7 @@ function cancel({ keepWarm = true } = {}) {
 function stop(message = "") {
   const blocked = message && guard.blocked && guard.reason;
   agents.stopDesktop();
+  speaker.stop();
   windowOnly.clear();
   candidate = undefined;
   forgetLesson();
@@ -2161,6 +2171,15 @@ function finish(message, kind = "done") {
   placed = undefined;
   busy = waiting = false;
   if (holding === "interrupted") holding = "clicked";
+  if (
+    request?.text &&
+    ["done", "reply"].includes(kind) &&
+    !guard.doubtful &&
+    typeof message === "string" &&
+    message.trim()
+  ) {
+    memory.recordTask(request.text, message);
+  }
   end(kind, message);
   ui("busy", false);
   notifyIdle();
@@ -2476,6 +2495,12 @@ function stepCaption(step) {
       return "Key";
     case "open":
       return step.text ? "Opening " + step.text : "Opening";
+    case "open_url":
+      return "Opening website…";
+    case "run_script":
+      return "Running script…";
+    case "spawn_agents":
+      return "Starting agents…";
     default:
       return "";
   }
@@ -2512,7 +2537,7 @@ async function showPointer(step, point, bounds) {
     bounds,
   );
   await delay(
-    slow ? 720 : Math.max(40, Math.round(220 / (custom.speedBoost || 1))),
+    slow ? 720 : Math.max(30, Math.round(220 / (custom.speedBoost || 1))),
   );
 }
 function tapPointer() {
@@ -2607,6 +2632,9 @@ function doing({ action, text }) {
       scroll: "Scrolling",
       copy_region: "Taking a screenshot",
       record: "Recording",
+      open_url: "Opening website…",
+      run_script: "Running script…",
+      spawn_agents: "Starting agents…",
     }[action] || "Working",
   );
 }
@@ -2942,7 +2970,15 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     }
     if (
       (driver.hypr && a === "open") ||
-      !["label", "line", "box", "open", "record"].includes(a)
+      ![
+        "label",
+        "line",
+        "box",
+        "open",
+        "open_url",
+        "spawn_agents",
+        "record",
+      ].includes(a)
     )
       await check();
     status(doing(s));
@@ -3014,7 +3050,16 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
     const p =
       s.x != null && (a === "move" || pointerInput) && gridPoint(bounds, s);
     const shown = ownPointer && p ? showPointer(s, p, bounds) : null;
-    if (["type", "open", "press"].includes(a))
+    if (
+      [
+        "type",
+        "open",
+        "open_url",
+        "run_script",
+        "spawn_agents",
+        "press",
+      ].includes(a)
+    )
       updatePointerHud("acting", stepCaption(s));
     const before = localOnly
       ? {}
@@ -3109,6 +3154,21 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       mark(s);
       continue;
     }
+    if (a === "spawn_agents") {
+      updatePointerHud("acting", "Starting agents…");
+      launchAgentTeam({ goal: s.text, target: null });
+      result =
+        "Started Anika multi-agent team (Coordinator -> up to 5 parallel Specialists -> Synthesizer) for: " +
+        s.text +
+        ". Watch the Agents drawer.";
+      continue;
+    }
+    if (a === "run_script") {
+      updatePointerHud("acting", "Running script…");
+      const out = await runScript(s.text, { signal });
+      result = out.output;
+      continue;
+    }
     if (a === "copy_region") {
       if (visibility.park()) await delay(55);
       await check();
@@ -3154,7 +3214,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
         atApp = () => programInFront(expected);
         hand.atApp = atApp;
       }
-      await delay(220);
+      await delay(Math.max(40, Math.round(220 / (sarathi().speedBoost || 1))));
       if (
         split &&
         workScreen.automatic &&
@@ -3165,6 +3225,15 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       }
       await verify();
       if (guard.unverified) break;
+      continue;
+    }
+    if (a === "open_url") {
+      if (!localOnly) await check();
+      signal.throwIfAborted();
+      await shell.openExternal(s.text);
+      returned = null;
+      await delay(Math.max(40, Math.round(220 / (sarathi().speedBoost || 1))));
+      result = "Opened " + s.text;
       continue;
     }
     if (a === "wait") {
@@ -3380,7 +3449,7 @@ async function execute(steps, localOnly, resolveStep, checkCapture, progress) {
       await delay(
         config.slow
           ? 250
-          : Math.max(10, Math.round(55 / (sarathi().speedBoost || 1))),
+          : Math.max(8, Math.round(55 / (sarathi().speedBoost || 1))),
       );
     await verify();
     if (
@@ -3524,6 +3593,7 @@ function connect() {
       ui("speak", b64);
     },
     speakStop: () => {
+      speaker.stop();
       updatePointerHud("acting");
       ui("speakStop");
     },
@@ -3531,6 +3601,7 @@ function connect() {
     preferences: [
       languageInstructions(config.language),
       sarathi().autonomy && JARVIS_AUTONOMOUS_INSTRUCTIONS,
+      memory.formatForPrompt(),
       config.preferences,
       windowOnly.active &&
         "Only the selected window is shared. Use single native buttons at their centers, plain text or navigation keys. Use Page Up and Page Down to scroll. No global shortcuts, pointer gestures, app launches, clipboard or recording.",
@@ -3558,6 +3629,22 @@ function connect() {
       if (browserCommand(text)) {
         request = undefined;
         return tr("Type browser commands in the bar.");
+      }
+      const mem = parseMemoryCommand(text, { voice: true });
+      if (mem?.action === "remember") {
+        memory.remember(mem.text);
+        return tr("Saved to Anika memory.");
+      }
+      const bg = parseParallelCommand(text, { voice: true });
+      if (bg) {
+        const activeProvider = provider();
+        for (const item of bg) {
+          const engine = defaultParallelEngine(item.target, activeProvider);
+          agents
+            .spawnParallel({ ...item, engine }, runParallelPrompt)
+            .promise.catch(() => {});
+        }
+        return tr("Running in the background. Watch the Agents drawer.");
       }
       const team = parseTeamCommand(text, { voice: true });
       if (team) {
@@ -4218,12 +4305,41 @@ ipcMain.on("command", (event, input, editor) => {
     }
     return runBrowser(command);
   }
-  const team = parseTeamCommand(input);
-  if (team) {
-    launchAgentTeam(team);
+  const mem = parseMemoryCommand(input);
+  if (mem) {
+    if (mem.action === "remember") {
+      memory.remember(mem.text);
+      return end("done", tr("Saved to Anika memory."));
+    }
+    if (mem.action === "list") {
+      const formatted = memory.formatForPrompt(3000);
+      return end("reply", formatted || tr("No memories saved yet."));
+    }
+    memory.forget(mem.query);
+    return end("done", tr("Cleared matching memories."));
+  }
+  const runCmd = parseRunCommand(input);
+  if (runCmd) {
+    cancel();
+    const token = epoch;
+    busy = true;
+    ui("busy", true);
+    status(tr("Running script…"));
+    runScript(runCmd.command, { signal: guard.signal })
+      .then((out) => {
+        if (token === epoch) finish(out.output, "reply");
+      })
+      .catch((error) => {
+        if (token === epoch) finish(tr(error.message), "note");
+      });
     return;
   }
-  const parallel = parseParallelCommand(input);
+  const team = parseTeamCommand(input, { natural: true });
+  if (team) {
+    launchAgentTeam(team);
+    return end("note", tr("Agent team started. Watch the Agents drawer."));
+  }
+  const parallel = parseParallelCommand(input, { voice: true });
   if (parallel) {
     const activeProvider = provider();
     for (const item of parallel) {
@@ -4232,7 +4348,10 @@ ipcMain.on("command", (event, input, editor) => {
         .spawnParallel({ ...item, engine }, runParallelPrompt)
         .promise.catch(() => {});
     }
-    return;
+    return end(
+      "note",
+      tr("Running in the background. Watch the Agents drawer."),
+    );
   }
   if (busy && config.queueTasks === true) {
     agents
@@ -4268,6 +4387,23 @@ ipcMain.on("clearTasks", (event) => {
 ipcMain.on("stopAllTasks", (event) => {
   if (!fromBar(event)) return;
   agents.stopAll();
+});
+ipcMain.on("speakText", (event, text) => {
+  if (!fromBar(event) || !sarathi().speakReplies) return;
+  speaker
+    .speak(text, {
+      openaiKey: readKey("openai", config, safeStorage, providerEnv) || "",
+      voiceName: sarathi().voiceName,
+      onPcmChunk: (b64) => {
+        updatePointerHud("speaking");
+        ui("speak", b64);
+      },
+    })
+    .catch(() => {});
+});
+ipcMain.on("speakStop", (event) => {
+  if (!fromBar(event)) return;
+  speaker.stop();
 });
 // Buttons in the bar only name a step. They never carry a request or approve.
 let confirmUpdate;
