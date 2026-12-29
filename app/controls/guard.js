@@ -17,6 +17,7 @@ const {
 } = require("../commands");
 const { unsupported } = require("../window-only");
 const { cost, needsHand } = require("./cost");
+const { shouldAskForAction } = require("../sarathi-defaults");
 
 const uncertain =
   "No visible change. Inspect the next image. Do not repeat this input or assume it worked.";
@@ -210,6 +211,8 @@ class Guard {
     showLabel,
     delay = wait,
     reviewMode = () => "all",
+    autonomy = () => false,
+    confirmActions = () => ["pay", "delete", "send"],
     front = () => null,
     clicks = () => null,
     strokes = () => null,
@@ -243,6 +246,8 @@ class Guard {
       showLabel,
       delay,
       reviewMode,
+      autonomy,
+      confirmActions,
       front,
       clicks,
       strokes,
@@ -264,12 +269,13 @@ class Guard {
   asks(step, item, kind) {
     // A numbered selection is chosen locally from a badge, so it always gets
     // the preview and one-time approval promised in SECURITY.md.
-    if (item?.number != null) return true;
-    const mode = this.reviewMode();
-    if (mode === "never") return false;
-    // Ask when a mistake would pay, send, delete, move or record something.
-    if (mode === "matters") return !!kind;
-    return true;
+    return shouldAskForAction({
+      reviewMode: this.reviewMode(),
+      autonomy: Boolean(this.autonomy?.()),
+      confirmActions: this.confirmActions?.(),
+      kind,
+      hasNumber: item?.number != null,
+    });
   }
   reset(keepAccess = false, options) {
     this.controller?.abort();

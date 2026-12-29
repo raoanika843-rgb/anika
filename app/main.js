@@ -61,6 +61,8 @@ const { LocalCommands, folders, programs, validate } = require("./commands");
 const { saveFile } = require("./save-file");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
+const { applySarathiDefaults } = require("./sarathi-defaults");
+const { TaskQueue } = require("./task-queue");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
@@ -709,11 +711,28 @@ const guard = new Guard({
   inFront: frontNow,
   mouse: () => (ownPointer ? null : pointerAt),
   reviewMode,
+  autonomy: () => sarathi().autonomy,
+  confirmActions: () => sarathi().confirmActions,
   patchMatches,
   leftText,
   smallChange,
   movement,
 });
+function sarathi() {
+  return applySarathiDefaults(config);
+}
+const tasks = new TaskQueue({
+  maxParallel: 1,
+  onChange: (list) => ui("tasks", list),
+});
+const idleWaiters = [];
+function notifyIdle() {
+  while (idleWaiters.length) idleWaiters.shift()();
+}
+function whenIdle() {
+  if (!busy) return Promise.resolve();
+  return new Promise((resolve) => idleWaiters.push(resolve));
+}
 function reviewMode() {
   return reviewLevel(config);
 }
@@ -839,6 +858,7 @@ function tellNews() {
       left: { label: tr("Change"), act: "settings", page: "ask" },
       right: { label: tr("OK"), act: "dismiss" },
     });
+  if (sarathi().disableUpdates) return;
   if (updates.shouldTell(config.automaticUpdates))
     return ui("offer", {
       ...(updates.installs()
@@ -878,6 +898,14 @@ function tellNews() {
   });
 }
 async function checkForUpdates() {
+  if (sarathi().disableUpdates) {
+    end("notice", {
+      title: tr("Updates are off"),
+      text: "Sarathi is your own build. Update it from your fork.",
+      right: { label: tr("OK"), act: "dismiss" },
+    });
+    return;
+  }
   await updates.check();
 }
 function write(next) {
@@ -910,6 +938,7 @@ function change(name, value) {
       "speed",
       "localVoice",
       "voice",
+      "speakReplies",
       "shareControls",
       "oneWindow",
     ].includes(name)
@@ -930,10 +959,12 @@ function settings() {
   // A broken autostart path must not stop the rest of Settings from loading.
   const loginStatus = login.status();
   const connection = provider();
+  const custom = sarathi();
   return {
     version: app.getVersion(),
     packaged: app.isPackaged,
-    automaticUpdates: config.automaticUpdates !== false,
+    automaticUpdates:
+      !custom.disableUpdates && config.automaticUpdates !== false,
     updatesItself: updates.installs(),
     updateProgress,
     provider: connection,
@@ -951,6 +982,11 @@ function settings() {
     preferences: config.preferences || "",
     slow: !!config.slow,
     reviewMode: reviewMode(),
+    autonomy: custom.autonomy,
+    queueTasks: config.queueTasks === true,
+    confirmActions: custom.confirmActions,
+    speakReplies: custom.speakReplies,
+    alwaysListening: custom.alwaysListening,
     shareControls: namesShared(),
     // Only these desktops can name their buttons, and not every AI gets them.
     controlNames: !driver.hypr && !driver.gnome && sharesNames(connection),
@@ -968,10 +1004,13 @@ function settings() {
     startAtLoginError: loginStatus.error,
     startedAtLogin,
     voice: config.voice !== false,
-    autoListen: listensOnOpen(config, {
-      voiceHere: !!whisper,
-      direct: hearsDirectly(),
-    }),
+    autoListen:
+      config.voice !== false &&
+      (custom.alwaysListening ||
+        listensOnOpen(config, {
+          voiceHere: !!whisper,
+          direct: hearsDirectly(),
+        })),
     packagedVoice: !!whisper,
     onboarded: !!config.onboarded,
     setupStep: config.setupStep || "",
@@ -1977,6 +2016,7 @@ function cancel({ keepWarm = true } = {}) {
 }
 function stop(message = "") {
   const blocked = message && guard.blocked && guard.reason;
+  tasks.stopAll();
   windowOnly.clear();
   candidate = undefined;
   forgetLesson();
@@ -2069,6 +2109,7 @@ function finish(message, kind = "done") {
   if (holding === "interrupted") holding = "clicked";
   end(kind, message);
   ui("busy", false);
+  notifyIdle();
   if (!voice) {
     if (!numbers.active) globalShortcut.unregister("Escape");
     releaseScreen();
@@ -3372,6 +3413,10 @@ function connect() {
     },
     audioEnabled: !!config.routerAudio,
     localVoice: mode === "chatgpt" && !!config.localVoice,
+    speakReplies: sarathi().speakReplies,
+    voiceName: sarathi().voiceName,
+    speak: (b64) => ui("speak", b64),
+    speakStop: () => ui("speakStop"),
     language: languageCode(config.language),
     preferences: [
       languageInstructions(config.language),
@@ -3698,6 +3743,7 @@ async function startListening(requested, automatic) {
     // A newer request may be running by now.
     if (requested !== epoch) return;
     busy = false;
+    notifyIdle();
   }
   const target = origin();
   holding = automatic && !linux && !hearsDirectly() && bar.isFocused();
@@ -4056,8 +4102,26 @@ ipcMain.on("command", (event, input, editor) => {
     }
     return runBrowser(command);
   }
+  if (busy && config.queueTasks === true) {
+    tasks.enqueue({
+      label: input,
+      run: (ctx) => runQueued(input, ctx),
+    });
+    return;
+  }
   rememberRequest(input);
   return run(input, request.number);
+});
+async function runQueued(input, { signal } = {}) {
+  await whenIdle();
+  if (signal?.aborted) return;
+  rememberRequest(input);
+  run(input, request.number);
+  await whenIdle();
+}
+ipcMain.on("stopTask", (event, id) => {
+  if (!fromBar(event)) return;
+  tasks.stop(id);
 });
 // Buttons in the bar only name a step. They never carry a request or approve.
 let confirmUpdate;
@@ -4459,7 +4523,10 @@ else
       });
     presence = new Presence({ state: presenceState, choose, tr });
     applyPresence();
-    if (!waylandOnly) updates.schedule(config.automaticUpdates);
+    if (!waylandOnly)
+      updates.schedule(
+        sarathi().disableUpdates ? false : config.automaticUpdates,
+      );
     // macOS activates the app on its first launch. That must not reveal a
     // login start; a later Dock click still opens the bar.
     app.on("activate", (_, visible) => {

@@ -446,6 +446,22 @@ const pages = {
           prefs.autoListen,
           attempt((on) => set("autoListen", on)),
         ),
+      prefs.voice &&
+        toggles(
+          tr("Speak replies"),
+          tr("Hear replies in Telugu or English"),
+          prefs.speakReplies,
+          attempt((on) => set("speakReplies", on)),
+        ),
+      prefs.voice &&
+        toggles(
+          tr("Always listening"),
+          tr(
+            "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.",
+          ),
+          prefs.alwaysListening,
+          attempt((on) => set("alwaysListening", on)),
+        ),
       ...[hearing()].flat(),
     ];
   },
@@ -524,6 +540,22 @@ const pages = {
         ],
         prefs.reviewMode,
         attempt((mode) => set("reviewMode", mode)),
+      ),
+      toggles(
+        tr("Autonomy"),
+        tr(
+          "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.",
+        ),
+        prefs.autonomy,
+        attempt((on) => set("autonomy", on)),
+      ),
+      toggles(
+        tr("Queue typed tasks"),
+        tr(
+          "Typed requests wait their turn instead of replacing the current one.",
+        ),
+        prefs.queueTasks,
+        attempt((on) => set("queueTasks", on)),
       ),
       tip(
         tr(

@@ -1,9 +1,9 @@
 {
   "name": "opensky",
-  "productName": "Opensky",
+  "productName": "Sarathi",
   "version": "0.9.20",
   "private": true,
-  "description": "Control your desktop by voice or text",
+  "description": "Control your desktop by voice or text (based on Opensky by Saad Kamal)",
   "author": "Saad Kamal and Opensky contributors",
   "main": "app/main.js",
   "scripts": {
@@ -44,7 +44,7 @@
     "costs": "node scripts/costs.js"
   },
   "build": {
-    "appId": "app.opensky.desktop",
+    "appId": "com.sarathi.app",
     "files": [
       "app/**",
       "assets/**",
@@ -174,7 +174,7 @@
         "assets/icon.png"
       ]
     },
-    "artifactName": "Opensky-${version}-${os}-${arch}.${ext}",
+    "artifactName": "Sarathi-${version}-${os}-${arch}.${ext}",
     "extraResources": [
       "LICENSE"
     ],
@@ -186,7 +186,7 @@
       "oneClick": true,
       "perMachine": false,
       "packElevateHelper": false,
-      "artifactName": "Opensky-${version}-win-${arch}-Setup.exe"
+      "artifactName": "Sarathi-${version}-win-${arch}-Setup.exe"
     }
   },
   "devDependencies": {

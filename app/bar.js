@@ -5,6 +5,53 @@ const closeReply = $("close-reply");
 let practice = "";
 const lastBarButton = () => ($("go").hidden ? $("gear") : $("go"));
 const wave = new Wave($("wave"));
+const player =
+  typeof SarathiAudio !== "undefined"
+    ? new SarathiAudio.ReplyPlayer()
+    : {
+        enqueue: () => false,
+        stop: () => {},
+        markTts: () => {},
+        isSpeaking: () => false,
+      };
+function speakText(text) {
+  if (!prefs?.speakReplies || prefs.provider === "api") return;
+  const plain = withoutMarks(text || "").trim();
+  if (!plain || typeof speechSynthesis === "undefined") return;
+  try {
+    speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(plain);
+    utterance.lang = /[\u0C00-\u0C7F]/.test(plain) ? "te-IN" : "en-IN";
+    utterance.onstart = () => player.markTts(true);
+    utterance.onend = () => player.markTts(false);
+    utterance.onerror = () => player.markTts(false);
+    player.markTts(true);
+    speechSynthesis.speak(utterance);
+  } catch {
+    player.markTts(false);
+  }
+}
+function renderTasks(list) {
+  const el = $("tasks");
+  if (!Array.isArray(list) || !list.length) {
+    el.hidden = true;
+    el.replaceChildren();
+    refresh();
+    return;
+  }
+  el.replaceChildren(
+    ...list.map((task) =>
+      h(
+        ".task-row",
+        null,
+        h("span.task-label", { dir: "auto" }, task.label),
+        btn("sec", tr("Stop"), () => sky.send("stopTask", task.id)),
+      ),
+    ),
+  );
+  el.hidden = false;
+  refresh();
+}
 closeReply.append(draw("close"));
 $("go").append(draw("mic"));
 $("stop").append(draw("stop"));
@@ -108,7 +155,10 @@ function refresh() {
       : tr("Learning · {count}/8", { count: lesson.count })
     : hasReply
       ? tr("Ask a follow-up…")
-      : hint || (prefs?.oneWindow ? tr("One window only") : tr("Ask Opensky…"));
+      : hint ||
+        (prefs?.oneWindow
+          ? tr("One window only")
+          : tr("Ask Opensky…").replace("Opensky", "Sarathi"));
   closeReply.hidden = !!lesson || !hasReply || !idle || running;
   closeReply.title = tr("Close");
   closeReply.setAttribute("aria-label", closeReply.title);
@@ -340,9 +390,11 @@ function finish({ kind, text, notice: problem }) {
   if (kind === "reply") {
     show(voice ? "listening" : "idle");
     showReply(text);
+    speakText(text);
     return announce(withoutMarks(text));
   }
   show("done", text);
+  speakText(text);
   doneTimer = setTimeout(() => {
     if (mode === "done") show(voice ? "listening" : "idle");
   }, 2000);
@@ -383,6 +435,12 @@ function releaseDisplay() {
 }
 function reset() {
   version++;
+  player.stop();
+  try {
+    speechSynthesis?.cancel();
+  } catch {
+    // speechSynthesis may not be available in all environments.
+  }
   releaseDisplay();
   clearTimeout(audioTimer);
   context?.close();
@@ -463,6 +521,7 @@ async function startVoice(automatic, trialId) {
       audioReady = true;
       refresh();
     }
+    if (player.isSpeaking()) return;
     wave.set(loudness(data));
     sky.send("audio", data);
   };
@@ -967,6 +1026,20 @@ sky.on("ui", async (name, data) => {
       // to the cancelled command and must not hold up its replacement.
       if (opening) releaseDisplay();
       else if (recorder?.state === "recording") recorder.stop();
+      break;
+    case "speak":
+      if (prefs?.speakReplies) player.enqueue(data);
+      break;
+    case "speakStop":
+      player.stop();
+      try {
+        speechSynthesis?.cancel();
+      } catch {
+        // Ignore missing speechSynthesis.
+      }
+      break;
+    case "tasks":
+      renderTasks(data);
       break;
     case "media":
       try {

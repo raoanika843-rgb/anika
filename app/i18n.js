@@ -914,7 +914,7 @@ const korean = {
   "X11 input via xdotool.": "xdotool을 통해 X11 입력을 제어합니다.",
   "Install grim to capture your display.":
     "화면을 캡처하려면 grim을 설치하세요.",
-  "Drag to move Opensky": "드래그하여 Opensky 이동",
+  "Drag to move Sarathi": "드래그하여 Sarathi 이동",
   "Ask Opensky…": "Opensky에 요청하세요…",
   Command: "명령",
   Settings: "설정",
@@ -1107,6 +1107,18 @@ const korean = {
   "Missing local transcript.": "음성 인식 결과를 받지 못했습니다.",
   "Codex request failed.":
     "ChatGPT 연결 프로그램이 요청을 처리하지 못했습니다.",
+  "Updates are off": "업데이트 꺼짐",
+  "Speak replies": "음성으로 답변",
+  "Hear replies in Telugu or English": "텔루구어 또는 영어로 답변 듣기",
+  "Always listening": "항상 듣기",
+  "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.":
+    "Sarathi가 열릴 때마다 듣기를 시작합니다. OpenAI 스트리밍은 비용이 발생합니다.",
+  Autonomy: "자율 실행",
+  "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
+    "결제, 삭제, 전송 또는 프로그램 실행 전에는 계속 확인합니다. Stop/Esc는 항상 작동합니다.",
+  "Queue typed tasks": "입력한 작업 대기열 사용",
+  "Typed requests wait their turn instead of replacing the current one.":
+    "입력한 요청이 현재 작업을 덮어쓰지 않고 차례를 기다립니다.",
 };
 
 const simplifiedChinese = {
@@ -1913,7 +1925,7 @@ const simplifiedChinese = {
     "已找到 Hyprland 工具。请仅使用一台显示器。",
   "X11 input via xdotool.": "通过 xdotool 在 X11 中输入。",
   "Install grim to capture your display.": "请安装 grim 以截取屏幕画面。",
-  "Drag to move Opensky": "拖动以移动 Opensky",
+  "Drag to move Sarathi": "拖动以移动 Sarathi",
   "Ask Opensky…": "问问 Opensky…",
   Command: "指令",
   Settings: "设置",
@@ -2169,6 +2181,18 @@ const simplifiedChinese = {
   "Use an address that starts with https://. Without it, only servers on your own network are allowed.":
     "请使用以 https:// 开头的地址。否则只能连接你自己网络中的服务器。",
   "Codex request failed.": "ChatGPT 连接器未能处理请求。",
+  "Updates are off": "更新已关闭",
+  "Speak replies": "语音回复",
+  "Hear replies in Telugu or English": "以泰卢固语或英语收听回复",
+  "Always listening": "始终聆听",
+  "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.":
+    "每次打开 Sarathi 时自动开始聆听。向 OpenAI 传输音频会产生费用。",
+  Autonomy: "自主模式",
+  "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
+    "付款、删除、发送或运行程序前仍会询问。Stop/Esc 始终可用。",
+  "Queue typed tasks": "排队输入任务",
+  "Typed requests wait their turn instead of replacing the current one.":
+    "输入的请求会排队等待，而不是替换当前任务。",
 };
 
 const traditionalChinese = {
@@ -2976,7 +3000,7 @@ const traditionalChinese = {
     "已找到 Hyprland 工具。請只使用一台顯示器。",
   "X11 input via xdotool.": "透過 xdotool 在 X11 中輸入。",
   "Install grim to capture your display.": "請安裝 grim 以擷取螢幕畫面。",
-  "Drag to move Opensky": "拖曳以移動 Opensky",
+  "Drag to move Sarathi": "拖曳以移動 Sarathi",
   "Ask Opensky…": "問問 Opensky…",
   Command: "指令",
   Settings: "設定",
@@ -3232,6 +3256,18 @@ const traditionalChinese = {
   "Use an address that starts with https://. Without it, only servers on your own network are allowed.":
     "請使用以 https:// 開頭的位址。否則只能連接你自己網路中的伺服器。",
   "Codex request failed.": "ChatGPT 連接器無法處理請求。",
+  "Updates are off": "更新已關閉",
+  "Speak replies": "語音回覆",
+  "Hear replies in Telugu or English": "以泰盧固語或英語收聽回覆",
+  "Always listening": "始終聆聽",
+  "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.":
+    "每次開啟 Sarathi 時自動開始聆聽。向 OpenAI 傳輸音訊會產生費用。",
+  Autonomy: "自主模式",
+  "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
+    "付款、刪除、傳送或執行程式前仍會詢問。Stop/Esc 始終可用。",
+  "Queue typed tasks": "排隊輸入任務",
+  "Typed requests wait their turn instead of replacing the current one.":
+    "輸入的請求會排隊等待，而不是取代目前的任務。",
 };
 
 const translations = {

@@ -224,6 +224,7 @@ test("an error somebody can read as written is translated", () => {
     "Opensky only opens secure web addresses.",
     "Pointer outside the shared display.",
     "Recording failed",
+    "Task requires a run function.",
     "The X server can't tell.",
     "The X server closed the connection.",
     "The server stopped.",
