@@ -588,6 +588,11 @@ const pages = {
         prefs.queueTasks,
         attempt((on) => set("queueTasks", on)),
       ),
+      section(
+        "parallelLimit",
+        tr("Parallel agents"),
+        String(prefs.maxParallelTasks || 3),
+      ),
       tip(
         tr(
           never
@@ -595,6 +600,25 @@ const pages = {
             : "You can always say or press Stop.",
         ),
         never && "warn",
+      ),
+    ];
+  },
+  parallelLimit() {
+    return [
+      choices(
+        tr("Parallel agents"),
+        [1, 2, 3, 4, 5, 6].map((n) => ({
+          value: n,
+          title: String(n),
+          badge: n === 3 ? tr("Suggested") : "",
+        })),
+        prefs.maxParallelTasks || 3,
+        attempt((n) => set("maxParallelTasks", n)),
+      ),
+      tip(
+        tr(
+          "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;",
+        ),
       ),
     ];
   },
@@ -806,6 +830,7 @@ const titles = {
   language: ["Language", "voice"],
   replyVoice: ["Reply voice", "voice"],
   ask: ["Ask before", "main"],
+  parallelLimit: ["Parallel agents", "ask"],
   access: ["Access", "main"],
   checks: ["Computer check", "access"],
   shortcut: ["Shortcut", "main"],

@@ -14,6 +14,9 @@ contextBridge.exposeInMainWorld("sky", {
         "audio",
         "command",
         "stopTask",
+        "dismissTask",
+        "clearTasks",
+        "stopAllTasks",
         "next",
         "warm",
       ].includes(name)

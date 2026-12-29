@@ -4,6 +4,11 @@ const { EventEmitter } = require("node:events");
 const { setTimeout: wait } = require("node:timers/promises");
 const { AsyncMutex, TaskQueue } = require("../app/task-queue");
 const {
+  ParallelManager,
+  parseParallelCommand,
+  createParallelRunner,
+} = require("../app/parallel-agents");
+const {
   applySarathiDefaults,
   shouldAskForAction,
 } = require("../app/sarathi-defaults");
@@ -121,7 +126,15 @@ test("Sarathi defaults, sanitization, setOption validation, and Telugu language 
   ]);
   assert.throws(() => setOption({}, "speakReplies", "yes"));
   assert.throws(() => setOption({}, "confirmActions", ["invalid"]));
-  assert.throws(() => setOption({}, "maxParallelTasks", 3));
+  assert.equal(setOption({}, "maxParallelTasks", 3).maxParallelTasks, 3);
+  assert.equal(setOption({}, "maxParallelTasks", 6).maxParallelTasks, 6);
+  assert.throws(() => setOption({}, "maxParallelTasks", 0));
+  assert.throws(() => setOption({}, "maxParallelTasks", 7));
+  assert.throws(() => setOption({}, "maxParallelTasks", "3"));
+  assert.equal(
+    applySarathiDefaults({ maxParallelTasks: 99 }).maxParallelTasks,
+    3,
+  );
   assert.equal(setOption({}, "voiceName", "coral").voiceName, "coral");
   assert.throws(() => setOption({}, "voiceName", "invalid"));
   assert.equal(applySarathiDefaults({ voiceName: "bad" }).voiceName, "marin");
@@ -274,4 +287,153 @@ test("Realtime speakReplies configures audio output, streams audio chunks, and c
   client.interrupt();
   assert.ok(stops >= 1);
   client.close();
+});
+
+test("parseParallelCommand parses /bg, /parallel, engine tags, and ;; splits", () => {
+  assert.equal(parseParallelCommand("open notepad"), null);
+  assert.equal(parseParallelCommand("/bg   "), null);
+  assert.deepEqual(parseParallelCommand("/bg summarize emails"), [
+    { target: null, prompt: "summarize emails" },
+  ]);
+  assert.deepEqual(
+    parseParallelCommand(
+      "/parallel @openai draft reply ;; @inkling review diff ;; check calendar",
+    ),
+    [
+      { target: "openai", prompt: "draft reply" },
+      { target: "inkling", prompt: "review diff" },
+      { target: null, prompt: "check calendar" },
+    ],
+  );
+});
+
+test("ParallelManager runs background agents concurrently, streams previews, and supports stop/dismiss/clear", async () => {
+  const snapshots = [];
+  const manager = new ParallelManager({
+    maxParallel: 3,
+    onChange: (list) => snapshots.push(list),
+  });
+  let inFlight = 0;
+  let peak = 0;
+
+  const p1 = manager.spawnParallel(
+    { prompt: "task one", target: "openai", engine: "OpenAI" },
+    async (prompt, { onProgress }) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      onProgress("streaming " + prompt);
+      await wait(40);
+      inFlight--;
+      return { text: "result: " + prompt, engine: "OpenAI" };
+    },
+  );
+  const p2 = manager.spawnParallel(
+    { prompt: "task two", target: "inkling", engine: "Inkling" },
+    async (prompt, { onProgress }) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      onProgress("thinking " + prompt);
+      await wait(40);
+      inFlight--;
+      return { text: "result: " + prompt, engine: "Inkling" };
+    },
+  );
+  const p3 = manager.spawnParallel(
+    { prompt: "task three", target: "openai", engine: "OpenAI" },
+    async (prompt, { signal }) => {
+      inFlight++;
+      peak = Math.max(peak, inFlight);
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(resolve, 200);
+        signal.addEventListener("abort", () => {
+          clearTimeout(timer);
+          inFlight--;
+          reject(Error("Cancelled"));
+        });
+      });
+      inFlight--;
+      return { text: "never", engine: "OpenAI" };
+    },
+  );
+
+  await wait(10);
+  assert.equal(peak, 3);
+  assert.equal(manager.stop(p3.id), true);
+
+  const [r1, r2] = await Promise.all([p1.promise, p2.promise]);
+  await assert.rejects(() => p3.promise);
+  assert.equal(r1, "result: task one");
+  assert.equal(r2, "result: task two");
+
+  const list = manager.list();
+  assert.equal(list.length, 3);
+  assert.equal(list.find((t) => t.id === p3.id).status, "stopped");
+  assert.equal(list.find((t) => t.id === p1.id).engine, "OpenAI");
+  assert.equal(list.find((t) => t.id === p2.id).engine, "Inkling");
+  assert.ok(
+    snapshots.some((s) => s.some((t) => t.preview.includes("streaming"))),
+  );
+
+  assert.equal(manager.dismiss(p1.id), true);
+  assert.equal(manager.list().length, 2);
+  assert.equal(manager.clearDone(), true);
+  assert.equal(manager.list().length, 0);
+});
+
+test("createParallelRunner routes to OpenAI Responses API and Inkling OpenAI-compatible SSE", async () => {
+  const calls = [];
+  const sseBody = (chunks) =>
+    new ReadableStream({
+      start(controller) {
+        const enc = new TextEncoder();
+        for (const chunk of chunks) controller.enqueue(enc.encode(chunk));
+        controller.close();
+      },
+    });
+
+  const runner = createParallelRunner({
+    getProvider: () => "ollama",
+    getApiKey: (id) => (id === "openai" ? "sk-test" : ""),
+    getModel: (id) => (id === "ollama" ? "inkling-2-mini" : "gpt-6.1-terra"),
+    fetchImpl: async (url, init) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      if (url.includes("api.openai.com")) {
+        return new Response(
+          sseBody([
+            'data: {"type":"response.output_text.delta","delta":"OpenAI "}\n\n',
+            'data: {"type":"response.completed","response":{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"OpenAI ok"}]}]}}\n\n',
+          ]),
+          { headers: { "content-type": "text/event-stream" } },
+        );
+      }
+      return new Response(
+        sseBody([
+          'data: {"choices":[{"delta":{"content":"Inkling "}}]}\n\n',
+          'data: {"choices":[{"delta":{"content":"ok"}}]}\n\n',
+          "data: [DONE]\n\n",
+        ]),
+        { headers: { "content-type": "text/event-stream" } },
+      );
+    },
+  });
+
+  const openaiProgress = [];
+  const inklingProgress = [];
+  const openaiRes = await runner("hello", {
+    target: "openai",
+    onProgress: (t) => openaiProgress.push(t),
+  });
+  const inklingRes = await runner("review code", {
+    target: "inkling",
+    onProgress: (t) => inklingProgress.push(t),
+  });
+
+  assert.deepEqual(openaiRes, { text: "OpenAI ok", engine: "OpenAI" });
+  assert.deepEqual(inklingRes, { text: "Inkling ok", engine: "Inkling" });
+  assert.equal(calls[0].url, "https://api.openai.com/v1/responses");
+  assert.equal(calls[0].body.model, "gpt-6.1-terra");
+  assert.equal(calls[1].url, "http://127.0.0.1:11434/v1/chat/completions");
+  assert.equal(calls[1].body.model, "inkling-2-mini");
+  assert.deepEqual(inklingProgress, ["Inkling ", "Inkling ok"]);
+  assert.ok(openaiProgress.includes("OpenAI "));
 });

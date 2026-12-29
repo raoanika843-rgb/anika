@@ -1122,6 +1122,18 @@ const korean = {
   "Queue typed tasks": "입력한 작업 대기열 사용",
   "Typed requests wait their turn instead of replacing the current one.":
     "입력한 요청이 현재 작업을 덮어쓰지 않고 차례를 기다립니다.",
+  "Parallel agents": "병렬 에이전트",
+  "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;":
+    "입력한 요청 앞에 /bg를 붙이면 커서를 차지하지 않고 병렬로 실행됩니다. 여러 작업은 ;;로 구분하세요.",
+  Parallel: "병렬",
+  Desktop: "데스크톱",
+  "{count} running": "{count}개 실행 중",
+  "{count} done": "{count}개 완료",
+  "Stop all": "모두 중지",
+  Clear: "지우기",
+  View: "보기",
+  Dismiss: "닫기",
+  "Parallel request failed.": "병렬 요청에 실패했습니다.",
 };
 
 const simplifiedChinese = {
@@ -2199,6 +2211,18 @@ const simplifiedChinese = {
   "Queue typed tasks": "排队输入任务",
   "Typed requests wait their turn instead of replacing the current one.":
     "输入的请求会排队等待，而不是替换当前任务。",
+  "Parallel agents": "并行智能体",
+  "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;":
+    "在输入请求前加上 /bg 即可在不占用光标的情况下并行运行。多个任务请用 ;; 分隔。",
+  Parallel: "并行",
+  Desktop: "桌面",
+  "{count} running": "{count} 个运行中",
+  "{count} done": "{count} 个已完成",
+  "Stop all": "全部停止",
+  Clear: "清除",
+  View: "查看",
+  Dismiss: "关闭",
+  "Parallel request failed.": "并行请求失败。",
 };
 
 const traditionalChinese = {
@@ -3277,6 +3301,18 @@ const traditionalChinese = {
   "Queue typed tasks": "排隊輸入任務",
   "Typed requests wait their turn instead of replacing the current one.":
     "輸入的請求會排隊等待，而不是取代目前的任務。",
+  "Parallel agents": "並行代理",
+  "Start a typed request with /bg to run it in parallel without taking over your cursor. Separate multiple tasks with ;;":
+    "在輸入請求前加上 /bg 即可在不佔用游標的情況下並行執行。多個任務請用 ;; 分隔。",
+  Parallel: "並行",
+  Desktop: "桌面",
+  "{count} running": "{count} 個執行中",
+  "{count} done": "{count} 個已完成",
+  "Stop all": "全部停止",
+  Clear: "清除",
+  View: "檢視",
+  Dismiss: "關閉",
+  "Parallel request failed.": "並行請求失敗。",
 };
 
 const translations = {

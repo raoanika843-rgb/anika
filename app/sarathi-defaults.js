@@ -33,6 +33,7 @@ const SARATHI_DEFAULTS = {
   disableUpdates: true,
   voiceName: "marin",
   language: "auto",
+  maxParallelTasks: 3,
 };
 
 function sanitizeConfirmActions(value) {
@@ -49,6 +50,10 @@ function isValidConfirmActions(value) {
 
 function isValidVoiceName(value) {
   return typeof value === "string" && ALLOWED_VOICES.includes(value);
+}
+
+function isValidMaxParallel(value) {
+  return Number.isInteger(value) && value >= 1 && value <= 6;
 }
 
 function applySarathiDefaults(config = {}) {
@@ -80,6 +85,9 @@ function applySarathiDefaults(config = {}) {
       typeof config.language === "string" && config.language
         ? config.language
         : SARATHI_DEFAULTS.language,
+    maxParallelTasks: isValidMaxParallel(config.maxParallelTasks)
+      ? config.maxParallelTasks
+      : SARATHI_DEFAULTS.maxParallelTasks,
   };
 }
 
@@ -114,6 +122,7 @@ module.exports = {
   sanitizeConfirmActions,
   isValidConfirmActions,
   isValidVoiceName,
+  isValidMaxParallel,
   applySarathiDefaults,
   shouldAskForAction,
 };

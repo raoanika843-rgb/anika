@@ -61,8 +61,15 @@ const { LocalCommands, folders, programs, validate } = require("./commands");
 const { saveFile } = require("./save-file");
 const { windowsApps, openWindowsApp } = require("./windows-apps");
 const Live = require("./realtime");
-const { applySarathiDefaults } = require("./sarathi-defaults");
-const { TaskQueue } = require("./task-queue");
+const {
+  applySarathiDefaults,
+  DEFAULT_SPEAK_INSTRUCTIONS,
+} = require("./sarathi-defaults");
+const {
+  ParallelManager,
+  parseParallelCommand,
+  createParallelRunner,
+} = require("./parallel-agents");
 const { Gemini } = require("./gemini");
 const LocalVision = require("./local-vision");
 const MiniCPM = require("./minicpm");
@@ -721,9 +728,19 @@ const guard = new Guard({
 function sarathi() {
   return applySarathiDefaults(config);
 }
-const tasks = new TaskQueue({
-  maxParallel: 1,
+const agents = new ParallelManager({
+  maxParallel: sarathi().maxParallelTasks,
   onChange: (list) => ui("tasks", list),
+});
+const runParallelPrompt = createParallelRunner({
+  getProvider: provider,
+  getApiKey: (id) => readKey(id, config, safeStorage, providerEnv),
+  getModel: (id) => modelSettings(config, providerEnv)[id] || "",
+  getBaseUrl: () => config.customBaseUrl || "",
+  getInstructions: () =>
+    [config.preferences, DEFAULT_SPEAK_INSTRUCTIONS]
+      .filter(Boolean)
+      .join("\n\n"),
 });
 const idleWaiters = [];
 function notifyIdle() {
@@ -929,6 +946,7 @@ function change(name, value) {
   write(next);
   if (name === "oneWindow" || name === "shareControls") request = undefined;
   if (name === "automaticUpdates") updates.schedule(value);
+  if (name === "maxParallelTasks") agents.setMaxParallel(value);
   if (name === "show") applyPresence();
   // These shape a session, so the next request starts a new one.
   if (
@@ -985,6 +1003,7 @@ function settings() {
     reviewMode: reviewMode(),
     autonomy: custom.autonomy,
     queueTasks: config.queueTasks === true,
+    maxParallelTasks: custom.maxParallelTasks,
     confirmActions: custom.confirmActions,
     speakReplies: custom.speakReplies,
     voiceName: custom.voiceName,
@@ -2018,7 +2037,7 @@ function cancel({ keepWarm = true } = {}) {
 }
 function stop(message = "") {
   const blocked = message && guard.blocked && guard.reason;
-  tasks.stopAll();
+  agents.stopDesktop();
   windowOnly.clear();
   candidate = undefined;
   forgetLesson();
@@ -4104,11 +4123,31 @@ ipcMain.on("command", (event, input, editor) => {
     }
     return runBrowser(command);
   }
+  const parallel = parseParallelCommand(input);
+  if (parallel) {
+    const activeProvider = provider();
+    for (const item of parallel) {
+      const engine =
+        item.target === "inkling"
+          ? "Inkling"
+          : item.target === "openai"
+            ? "OpenAI"
+            : ["ollama", "studio", "custom"].includes(activeProvider)
+              ? "Inkling"
+              : "OpenAI";
+      agents
+        .spawnParallel({ ...item, engine }, runParallelPrompt)
+        .promise.catch(() => {});
+    }
+    return;
+  }
   if (busy && config.queueTasks === true) {
-    tasks.enqueue({
-      label: input,
-      run: (ctx) => runQueued(input, ctx),
-    });
+    agents
+      .trackDesktopTask({
+        label: input,
+        run: (ctx) => runQueued(input, ctx),
+      })
+      .promise.catch(() => {});
     return;
   }
   rememberRequest(input);
@@ -4123,7 +4162,19 @@ async function runQueued(input, { signal } = {}) {
 }
 ipcMain.on("stopTask", (event, id) => {
   if (!fromBar(event)) return;
-  tasks.stop(id);
+  agents.stop(id);
+});
+ipcMain.on("dismissTask", (event, id) => {
+  if (!fromBar(event)) return;
+  agents.dismiss(id);
+});
+ipcMain.on("clearTasks", (event) => {
+  if (!fromBar(event)) return;
+  agents.clearDone();
+});
+ipcMain.on("stopAllTasks", (event) => {
+  if (!fromBar(event)) return;
+  agents.stopAll();
 });
 // Buttons in the bar only name a step. They never carry a request or approve.
 let confirmUpdate;

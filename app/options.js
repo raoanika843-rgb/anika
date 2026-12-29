@@ -3,6 +3,7 @@ const { pointerMode } = require("./input-guard");
 const {
   isValidConfirmActions,
   isValidVoiceName,
+  isValidMaxParallel,
 } = require("./sarathi-defaults");
 
 // Settings apply one at a time, as soon as someone changes them. Each has its
@@ -16,6 +17,7 @@ const options = {
   voiceName: isValidVoiceName,
   autonomy: flag,
   queueTasks: flag,
+  maxParallelTasks: isValidMaxParallel,
   confirmActions: isValidConfirmActions,
   disableUpdates: flag,
   localVoice: flag,

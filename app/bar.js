@@ -31,30 +31,169 @@ function speakText(text) {
     player.markTts(false);
   }
 }
-function renderTasks(list) {
+let taskList = [],
+  tasksOpen = false,
+  taskTimer = null;
+function formatElapsed(task) {
+  const start = task.startedAt || Date.now();
+  const end = task.finishedAt || Date.now();
+  const seconds = Math.max(0, Math.round((end - start) / 1000));
+  if (seconds < 60) return seconds + "s";
+  const mins = Math.floor(seconds / 60);
+  return mins + "m " + (seconds % 60) + "s";
+}
+function stopTaskTimer() {
+  if (taskTimer) {
+    clearTimeout(taskTimer);
+    taskTimer = null;
+  }
+}
+function scheduleTaskTimer() {
+  stopTaskTimer();
+  const hasActive = taskList.some((t) =>
+    ["running", "queued", "stopping"].includes(t.status),
+  );
+  if (!hasActive || !tasksOpen) return;
+  taskTimer = setTimeout(() => {
+    taskTimer = null;
+    drawTasks();
+    scheduleTaskTimer();
+  }, 1000);
+}
+function drawTasks() {
   const el = $("tasks");
-  if (!Array.isArray(list) || !list.length) {
+  const pill = $("agents-pill");
+  const active = taskList.filter((t) =>
+    ["running", "queued", "stopping"].includes(t.status),
+  ).length;
+  const done = taskList.length - active;
+  panel.classList.toggle("has-active", active > 0);
+  if (pill) {
+    if (!taskList.length) {
+      pill.hidden = true;
+      pill.replaceChildren();
+    } else {
+      const label =
+        active > 0
+          ? tr("{count} running", { count: active })
+          : tr("{count} done", { count: done });
+      pill.replaceChildren(
+        h("span.task-dot." + (active > 0 ? "running" : "done")),
+        label,
+      );
+      pill.setAttribute("aria-expanded", String(tasksOpen));
+      pill.hidden = false;
+    }
+  }
+  if (!tasksOpen || !taskList.length) {
     el.hidden = true;
     el.replaceChildren();
     refresh();
     return;
   }
-  el.replaceChildren(
-    ...list.map((task) =>
+  const summary =
+    active > 0
+      ? tr("{count} running", { count: active })
+      : tr("{count} done", { count: done });
+  const actions = [];
+  if (done > 0)
+    actions.push(
       h(
-        ".task-row",
-        null,
-        h("span.task-label", { dir: "auto" }, task.label),
-        btn("sec", tr("Stop"), () => sky.send("stopTask", task.id)),
+        "button.task-link",
+        { type: "button", onclick: () => sky.send("clearTasks") },
+        tr("Clear"),
       ),
+    );
+  if (active > 0)
+    actions.push(
+      h(
+        "button.task-link",
+        { type: "button", onclick: () => sky.send("stopAllTasks") },
+        tr("Stop all"),
+      ),
+    );
+  el.replaceChildren(
+    h(
+      ".tasks-head",
+      null,
+      h("span", null, summary),
+      h(".tasks-actions", null, ...actions),
     ),
+    ...taskList.map((task) => {
+      const isActive = ["running", "queued", "stopping"].includes(task.status);
+      const badgeText =
+        task.kind === "parallel"
+          ? tr("Parallel") + (task.engine ? " · " + task.engine : "")
+          : tr("Desktop");
+      const badgeClass =
+        "span.task-badge." +
+        (task.kind === "parallel" ? "parallel" : "desktop");
+      const parts = [
+        h(
+          ".task-top",
+          null,
+          h("span.task-dot." + task.status),
+          h(badgeClass, null, badgeText),
+          h("span.task-label", { dir: "auto" }, task.label),
+          h("span.task-meta", null, formatElapsed(task)),
+        ),
+      ];
+      if (task.status === "running")
+        parts.push(h(".task-progress", null, h("i")));
+      if (task.preview)
+        parts.push(h(".task-preview", { dir: "auto" }, task.preview));
+      else if (task.error)
+        parts.push(h(".task-error", { dir: "auto" }, task.error));
+      const buttons = [];
+      if (isActive) {
+        buttons.push(
+          btn("sec.sm", tr("Stop"), () => sky.send("stopTask", task.id)),
+        );
+      } else {
+        if (task.result)
+          buttons.push(
+            btn("pri.sm", tr("View"), () => {
+              tasksOpen = false;
+              stopTaskTimer();
+              drawTasks();
+              reply(task.result);
+            }),
+          );
+        buttons.push(
+          btn("sec.sm", tr("Dismiss"), () => sky.send("dismissTask", task.id)),
+        );
+      }
+      parts.push(h(".task-foot", null, ...buttons));
+      return h(".task-card", null, ...parts);
+    }),
   );
   el.hidden = false;
   refresh();
 }
+function renderTasks(list) {
+  const prevCount = taskList.length;
+  taskList = Array.isArray(list) ? list : [];
+  if (!taskList.length) {
+    tasksOpen = false;
+    stopTaskTimer();
+  } else if (prevCount === 0) {
+    tasksOpen = true;
+  }
+  drawTasks();
+  scheduleTaskTimer();
+}
 closeReply.append(draw("close"));
 $("go").append(draw("mic"));
 $("stop").append(draw("stop"));
+$("tasks").hidden = true;
+if ($("agents-pill")) {
+  $("agents-pill").hidden = true;
+  $("agents-pill").onclick = () => {
+    tasksOpen = !tasksOpen;
+    drawTasks();
+    scheduleTaskTimer();
+  };
+}
 
 let prefs,
   lesson,
@@ -86,7 +225,12 @@ let size = { width: 240, height: 42 },
   shrink;
 const measure = document.createElement("canvas").getContext("2d");
 function wantedWidth() {
-  if (!$("sheet").hidden || !$("settings").hidden) return 352;
+  if (
+    !$("sheet").hidden ||
+    !$("settings").hidden ||
+    (tasksOpen && taskList.length)
+  )
+    return 352;
   // Pointing at the bar shows Settings in the field's room. Growing from the
   // center would move the microphone out from under the pointer.
   if (mode === "idle" && (!hint || input.value)) return input.value ? 320 : 240;
@@ -436,6 +580,7 @@ function releaseDisplay() {
 function reset() {
   version++;
   player.stop();
+  panel.classList.toggle("speaking", false);
   try {
     speechSynthesis?.cancel();
   } catch {
@@ -1028,9 +1173,13 @@ sky.on("ui", async (name, data) => {
       else if (recorder?.state === "recording") recorder.stop();
       break;
     case "speak":
-      if (prefs?.speakReplies) player.enqueue(data);
+      if (prefs?.speakReplies) {
+        panel.classList.toggle("speaking", true);
+        player.enqueue(data);
+      }
       break;
     case "speakStop":
+      panel.classList.toggle("speaking", false);
       player.stop();
       try {
         speechSynthesis?.cancel();
