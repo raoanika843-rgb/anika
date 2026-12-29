@@ -5,9 +5,43 @@ const closeReply = $("close-reply");
 let practice = "";
 const lastBarButton = () => ($("go").hidden ? $("gear") : $("go"));
 const wave = new Wave($("wave"));
+let companionPinned = false,
+  speakingLive = false,
+  lastSpokenCaption = "";
+function syncCompanion() {
+  const box = $("companion");
+  if (!box) return;
+  const settingsOpen = !$("settings")?.hidden;
+  const showBox = (companionPinned || speakingLive) && !settingsOpen;
+  const changed = box.hidden !== !showBox;
+  box.hidden = !showBox;
+  const stateEl = $("companion-state");
+  if (stateEl) {
+    stateEl.textContent = tr(
+      speakingLive
+        ? "Speaking"
+        : mode === "listening"
+          ? "Listening"
+          : busy
+            ? "Working"
+            : "Ready",
+    );
+  }
+  const captionEl = $("companion-caption");
+  if (captionEl)
+    captionEl.textContent = lastSpokenCaption || said || hint || "";
+  if (changed && typeof fit === "function") fit();
+}
+function updateSpeakLevel(level) {
+  const value = Math.max(0, Math.min(1, Number(level) || 0));
+  panel.style?.setProperty?.("--speak-level", value.toFixed(3));
+  speakingLive = value > 0.01;
+  panel.classList.toggle("speaking", speakingLive || player.isSpeaking());
+  syncCompanion();
+}
 const player =
   typeof SarathiAudio !== "undefined"
-    ? new SarathiAudio.ReplyPlayer()
+    ? new SarathiAudio.ReplyPlayer({ onLevel: updateSpeakLevel })
     : {
         enqueue: () => false,
         stop: () => {},
@@ -23,11 +57,17 @@ function speakText(text) {
     return;
   const plain = withoutMarks(text || "").trim();
   if (!plain) return;
+  lastSpokenCaption = plain.slice(0, 160);
   if (typeof sky?.send === "function") {
     ttsActive = true;
+    speakingLive = true;
     player.markTts(true);
+    syncCompanion();
     sky.send("speakText", plain);
-    setTimeout(() => player.markTts(false), 1200);
+    setTimeout(() => {
+      player.markTts(false);
+      syncCompanion();
+    }, 1200);
     return;
   }
   if (typeof speechSynthesis === "undefined") return;
@@ -35,13 +75,29 @@ function speakText(text) {
     speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(plain);
     utterance.lang = /[\u0C00-\u0C7F]/.test(plain) ? "te-IN" : "en-IN";
-    utterance.onstart = () => player.markTts(true);
-    utterance.onend = () => player.markTts(false);
-    utterance.onerror = () => player.markTts(false);
+    utterance.onstart = () => {
+      speakingLive = true;
+      player.markTts(true);
+      syncCompanion();
+    };
+    utterance.onend = () => {
+      speakingLive = false;
+      player.markTts(false);
+      syncCompanion();
+    };
+    utterance.onerror = () => {
+      speakingLive = false;
+      player.markTts(false);
+      syncCompanion();
+    };
+    speakingLive = true;
     player.markTts(true);
+    syncCompanion();
     speechSynthesis.speak(utterance);
   } catch {
+    speakingLive = false;
     player.markTts(false);
+    syncCompanion();
   }
 }
 let taskList = [],
@@ -199,6 +255,16 @@ closeReply.append(draw("close"));
 $("go").append(draw("mic"));
 $("stop").append(draw("stop"));
 $("tasks").hidden = true;
+if ($("companion")) {
+  $("companion").hidden = true;
+  const orbit = $("companion").querySelector?.(".companion-orbit");
+  if (orbit) {
+    orbit.onclick = () => {
+      companionPinned = !companionPinned;
+      syncCompanion();
+    };
+  }
+}
 if ($("agents-pill")) {
   $("agents-pill").hidden = true;
   $("agents-pill").onclick = () => {
@@ -241,6 +307,7 @@ function wantedWidth() {
   if (
     !$("sheet").hidden ||
     !$("settings").hidden ||
+    ($("companion") && !$("companion").hidden) ||
     (tasksOpen && taskList.length)
   )
     return 352;
@@ -346,6 +413,7 @@ function refresh() {
   $("go").setAttribute("aria-label", $("go").title);
   if (mode === "listening") wave.start();
   else wave.stop();
+  syncCompanion();
   // The button that had the keyboard may just have gone.
   const at = document.activeElement;
   if (
@@ -450,6 +518,10 @@ function reply(text) {
 // Keep the scroll container and unchanged paragraphs while the answer grows.
 // Replacing the sheet on each update drops keyboard focus and text selection.
 function showReply(text) {
+  lastSpokenCaption = withoutMarks(text || "")
+    .trim()
+    .slice(0, 160);
+  syncCompanion();
   const next = reply(text);
   const current = document.querySelector("#sheet .reply");
   if (!current) return openSheet("reply", next);
@@ -598,6 +670,9 @@ function reset() {
     sky.send?.("speakStop");
   }
   panel.classList.toggle("speaking", false);
+  speakingLive = false;
+  panel.style?.setProperty?.("--speak-level", "0");
+  syncCompanion();
   try {
     speechSynthesis?.cancel();
   } catch {
@@ -705,7 +780,15 @@ async function startVoice(automatic, trialId) {
 }
 $("command").onsubmit = async (e) => {
   e.preventDefault();
-  if (input.value.trim()) {
+  const trimmed = input.value.trim();
+  if (trimmed) {
+    if (trimmed.toLowerCase() === "/avatar") {
+      companionPinned = !companionPinned;
+      input.value = "";
+      syncCompanion();
+      fit();
+      return;
+    }
     clearTimeout(startErrorTimer);
     closeSheet();
     // Keep a rejected edit in place. Only the main process can end review.
@@ -1191,14 +1274,19 @@ sky.on("ui", async (name, data) => {
       break;
     case "speak":
       if (prefs?.speakReplies) {
+        speakingLive = true;
         panel.classList.toggle("speaking", true);
         player.enqueue(data);
+        syncCompanion();
       }
       break;
     case "speakStop":
       ttsActive = false;
+      speakingLive = false;
       panel.classList.toggle("speaking", false);
+      panel.style?.setProperty?.("--speak-level", "0");
       player.stop();
+      syncCompanion();
       try {
         speechSynthesis?.cancel();
       } catch {

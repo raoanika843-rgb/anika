@@ -11,8 +11,10 @@
   padding: 8px 9px 11px;
 }
 #menu header img {
-  border-radius: var(--radius-control);
+  border: 1px solid var(--color-ice);
+  border-radius: var(--radius-pill);
   height: 32px;
+  object-fit: cover;
   width: 32px;
 }
 #menu header b {

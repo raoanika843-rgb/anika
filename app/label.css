@@ -227,6 +227,14 @@
   bottom: 14px;
   top: auto;
 }
+.hud-avatar {
+  border: 1px solid var(--color-ice);
+  border-radius: var(--radius-pill);
+  flex: 0 0 auto;
+  height: 18px;
+  object-fit: cover;
+  width: 18px;
+}
 .hud-dot {
   background: var(--color-ice);
   border-radius: var(--radius-pill);
@@ -259,9 +267,22 @@
     0 0 14px var(--color-glow),
     0 4px 16px var(--color-shadow);
 }
+.pointer.state-speaking .hud-avatar {
+  animation: anika-hud-talk 0.8s var(--ease-out) infinite;
+  box-shadow: 0 0 10px var(--color-glow);
+}
 .pointer.state-speaking .hud-dot,
 .pointer.state-thinking .hud-dot {
   animation: jarvis-breathe 0.9s ease-in-out infinite;
+}
+@keyframes anika-hud-talk {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.12);
+  }
 }
 @keyframes anika-hud-in {
   from {
@@ -328,6 +349,7 @@
   .pointer .cursor-svg,
   .pointer .core-dot,
   .pointer .hud-dot,
+  .pointer.state-speaking .hud-avatar,
   .pointer.state-acting .reticle-brackets,
   .pointer.tap .core-tip,
   .pointer.tap .core-dot,

@@ -41,16 +41,26 @@
     return true;
   }
 
+  // Compute normalized RMS loudness (0..1) from Float32 PCM samples.
+  function pcmRms(samples) {
+    if (!samples || !samples.length) return 0;
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    return Math.min(1, Math.sqrt(sum / samples.length) * 4.5);
+  }
+
   class ReplyPlayer {
     constructor({
       sampleRate = DEFAULT_SAMPLE_RATE,
       guardMs = DEFAULT_ECHO_GUARD_MS,
       now = () => Date.now(),
+      onLevel = () => {},
       createContext,
     } = {}) {
       this.sampleRate = sampleRate;
       this.guardMs = guardMs;
       this.now = now;
+      this.onLevel = typeof onLevel === "function" ? onLevel : () => {};
       this.createContext =
         createContext ||
         (() => {
@@ -67,6 +77,24 @@
       this.active = new Set();
       this.lastAudioEndAt = 0;
       this.ttsSpeaking = false;
+      this.ttsPulse = null;
+      this.ttsPhase = 0;
+    }
+
+    emitLevel(value) {
+      const clamped = Math.max(0, Math.min(1, Number(value) || 0));
+      try {
+        this.onLevel(clamped);
+      } catch {
+        // UI meter listeners must never disrupt audio playback.
+      }
+    }
+
+    clearTtsPulse() {
+      if (this.ttsPulse != null) {
+        clearInterval(this.ttsPulse);
+        this.ttsPulse = null;
+      }
     }
 
     ensureContext() {
@@ -91,6 +119,7 @@
     enqueue(base64) {
       const samples = pcm16Base64ToFloat32(base64);
       if (!samples.length) return false;
+      this.emitLevel(Math.max(0.18, pcmRms(samples)));
       const ctx = this.ensureContext();
       if (!ctx) return false;
       const buffer = ctx.createBuffer(1, samples.length, this.sampleRate);
@@ -103,7 +132,10 @@
       this.active.add(source);
       source.onended = () => {
         this.active.delete(source);
-        if (!this.active.size) this.lastAudioEndAt = this.now();
+        if (!this.active.size) {
+          this.lastAudioEndAt = this.now();
+          if (!this.ttsSpeaking) this.emitLevel(0);
+        }
       };
       source.start(startAt);
       return true;
@@ -112,11 +144,25 @@
     markTts(speaking) {
       const was = this.ttsSpeaking;
       this.ttsSpeaking = !!speaking;
-      if (was && !this.ttsSpeaking) this.lastAudioEndAt = this.now();
+      this.clearTtsPulse();
+      if (this.ttsSpeaking) {
+        this.ttsPhase = 0;
+        this.emitLevel(0.45);
+        this.ttsPulse = setInterval(() => {
+          this.ttsPhase += 0.65;
+          const level = 0.22 + 0.63 * Math.abs(Math.sin(this.ttsPhase));
+          this.emitLevel(level);
+        }, 95);
+        this.ttsPulse.unref?.();
+      } else {
+        if (was) this.lastAudioEndAt = this.now();
+        if (!this.active.size) this.emitLevel(0);
+      }
     }
 
     stop() {
       const hadActive = this.active.size > 0 || this.ttsSpeaking;
+      this.clearTtsPulse();
       for (const source of this.active) {
         try {
           source.onended = null;
@@ -129,6 +175,7 @@
       this.ttsSpeaking = false;
       this.nextTime = this.ctx ? this.ctx.currentTime : 0;
       if (hadActive) this.lastAudioEndAt = this.now();
+      this.emitLevel(0);
     }
 
     close() {
@@ -144,6 +191,7 @@
     DEFAULT_SAMPLE_RATE,
     DEFAULT_ECHO_GUARD_MS,
     pcm16Base64ToFloat32,
+    pcmRms,
     shouldSendMicAudio,
     ReplyPlayer,
   };

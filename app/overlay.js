@@ -69,7 +69,7 @@ const cursorMarkup = {
 };
 const cursorHtml = (style) =>
   (cursorMarkup[style] || cursorMarkup.jarvis) +
-  '<div class="cursor-hud" hidden><span class="hud-dot"></span><span class="hud-text"></span></div>';
+  '<div class="cursor-hud" hidden><img class="hud-avatar" src="../assets/avatar.png" alt=""/><span class="hud-dot"></span><span class="hud-text"></span></div>';
 const validCursorStyle = (style) =>
   CURSOR_STYLES.includes(style) ? style : "jarvis";
 const trimCaption = (text) =>

@@ -183,7 +183,7 @@ const screens = {
     const bar = h(
       ".sample.surface",
       { "aria-hidden": "true" },
-      h("img", { src: "../assets/icon.svg", alt: "" }),
+      h("img", { src: "../assets/avatar.png", alt: "" }),
       text,
       canvas,
       mark,
@@ -1212,7 +1212,7 @@ const screens = {
     };
     const keys = prefs.shortcutKeys;
     show(
-      h("img.logo", { src: "../assets/icon.svg", alt: "" }),
+      h("img.logo", { src: "../assets/avatar.png", alt: "" }),
       h(
         ".sum.in.d3",
         null,

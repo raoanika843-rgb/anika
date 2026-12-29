@@ -6,7 +6,7 @@ menuBridge.items(({ platform, state, kind, items }) => {
     h(
       "header",
       null,
-      h("img", { src: "../assets/icon.svg", alt: "" }),
+      h("img", { src: "../assets/avatar.png", alt: "" }),
       h(
         "div",
         null,

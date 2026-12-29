@@ -1070,3 +1070,41 @@ test("commands, cost, and autoRunScripts gate handle open_url, run_script, and s
     true,
   );
 });
+
+test("custom Anika portrait assets exist as valid PNGs and overlay HUD renders hud-avatar", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const pngMagic = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+  for (const name of ["avatar.png", "icon.png", "tray.png"]) {
+    const file = path.join(__dirname, "..", "assets", name);
+    assert.ok(fs.existsSync(file), `${name} missing`);
+    const buf = fs.readFileSync(file);
+    assert.ok(buf.length > 500, `${name} unexpectedly small`);
+    assert.deepEqual(buf.subarray(0, 4), pngMagic, `${name} not a PNG`);
+  }
+  const overlaySrc = fs.readFileSync(
+    path.join(__dirname, "..", "app", "overlay.js"),
+    "utf8",
+  );
+  assert.match(
+    overlaySrc,
+    /class="hud-avatar" src="\.\.\/assets\/avatar\.png"/,
+  );
+});
+
+test("pcmRms and ReplyPlayer onLevel meter live speaking cadence and reset to 0 on stop", async () => {
+  const { pcmRms, ReplyPlayer } = require("../app/audio-reply");
+  assert.equal(pcmRms(new Float32Array([0, 0, 0])), 0);
+  assert.ok(pcmRms(new Float32Array([0.2, -0.2, 0.2, -0.2])) > 0.3);
+
+  const levels = [];
+  const player = new ReplyPlayer({
+    onLevel: (level) => levels.push(level),
+    createContext: () => null,
+  });
+  player.markTts(true);
+  await wait(120);
+  assert.ok(levels.some((v) => v > 0.15));
+  player.stop();
+  assert.equal(levels.at(-1), 0);
+});

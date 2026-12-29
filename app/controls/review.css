@@ -11,8 +11,10 @@ header {
   padding: 0 6px 0 7px;
 }
 header img {
-  border-radius: var(--radius-small);
+  border: 1px solid var(--color-ice);
+  border-radius: var(--radius-pill);
   height: 28px;
+  object-fit: cover;
   width: 28px;
 }
 #waiting {

@@ -14,7 +14,11 @@
   <body>
     <main id="bar" class="surface">
       <form id="command">
-        <img src="../assets/icon.svg" alt="" title="Drag to move Anika" />
+        <img
+          src="../assets/avatar.png"
+          alt="Anika"
+          title="Drag to move Anika"
+        />
         <canvas id="wave" hidden></canvas>
         <i id="rec" hidden></i>
         <input
@@ -66,6 +70,30 @@
           hidden
         ></button>
       </form>
+      <section id="companion" hidden>
+        <div class="companion-stage">
+          <div class="companion-orbit" aria-hidden="true">
+            <span class="orbit-ring outer"></span>
+            <span class="orbit-ring inner"></span>
+            <span class="orbit-glow"></span>
+            <img
+              src="../assets/avatar.png"
+              alt="Anika"
+              class="companion-face"
+            />
+          </div>
+          <div class="companion-info">
+            <div class="companion-top">
+              <b class="companion-name">Anika</b>
+              <span id="companion-state" class="companion-badge"></span>
+            </div>
+            <p id="companion-caption" class="companion-caption" dir="auto"></p>
+            <div class="companion-eq" aria-hidden="true">
+              <i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            </div>
+          </div>
+        </div>
+      </section>
       <section id="tasks" hidden></section>
       <section id="sheet" hidden></section>
       <section id="settings" hidden></section>

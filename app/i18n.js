@@ -942,6 +942,7 @@ const korean = {
   "Choose a model first.": "먼저 모델을 선택하세요.",
 
   Listening: "듣는 중",
+  Speaking: "말하는 중",
   Working: "작업 중",
 
   "Quit Opensky": "Opensky 종료",
@@ -1995,6 +1996,7 @@ const simplifiedChinese = {
   "Choose a model first.": "请先选择模型。",
 
   Listening: "正在聆听",
+  Speaking: "正在说话",
   Working: "正在处理",
 
   "Quit Opensky": "退出 Opensky",
@@ -3112,6 +3114,7 @@ const traditionalChinese = {
   "Choose a model first.": "請先選擇模型。",
 
   Listening: "正在聆聽",
+  Speaking: "正在說話",
   Working: "正在處理",
 
   "Quit Opensky": "結束 Opensky",
