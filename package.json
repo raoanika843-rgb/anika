@@ -1,6 +1,6 @@
 {
   "name": "opensky",
-  "productName": "Sarathi",
+  "productName": "Anika",
   "version": "0.9.20",
   "private": true,
   "description": "Control your desktop by voice or text (based on Opensky by Saad Kamal)",
@@ -44,7 +44,7 @@
     "costs": "node scripts/costs.js"
   },
   "build": {
-    "appId": "com.sarathi.app",
+    "appId": "com.anika.app",
     "files": [
       "app/**",
       "assets/**",
@@ -174,7 +174,7 @@
         "assets/icon.png"
       ]
     },
-    "artifactName": "Sarathi-${version}-${os}-${arch}.${ext}",
+    "artifactName": "Anika-${version}-${os}-${arch}.${ext}",
     "extraResources": [
       "LICENSE"
     ],
@@ -186,7 +186,7 @@
       "oneClick": true,
       "perMachine": false,
       "packElevateHelper": false,
-      "artifactName": "Sarathi-${version}-win-${arch}-Setup.exe"
+      "artifactName": "Anika-${version}-win-${arch}-Setup.exe"
     }
   },
   "devDependencies": {

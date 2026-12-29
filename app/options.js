@@ -1,6 +1,9 @@
 const { languageCode } = require("./languages");
 const { pointerMode } = require("./input-guard");
-const { isValidConfirmActions } = require("./sarathi-defaults");
+const {
+  isValidConfirmActions,
+  isValidVoiceName,
+} = require("./sarathi-defaults");
 
 // Settings apply one at a time, as soon as someone changes them. Each has its
 // own check, so a window can't store anything else.
@@ -10,6 +13,7 @@ const options = {
   autoListen: flag,
   alwaysListening: flag,
   speakReplies: flag,
+  voiceName: isValidVoiceName,
   autonomy: flag,
   queueTasks: flag,
   confirmActions: isValidConfirmActions,

@@ -158,7 +158,7 @@ function refresh() {
       : hint ||
         (prefs?.oneWindow
           ? tr("One window only")
-          : tr("Ask Opensky…").replace("Opensky", "Sarathi"));
+          : tr("Ask Opensky…").replace("Opensky", "Anika"));
   closeReply.hidden = !!lesson || !hasReply || !idle || running;
   closeReply.title = tr("Close");
   closeReply.setAttribute("aria-label", closeReply.title);

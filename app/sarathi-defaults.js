@@ -10,8 +10,20 @@ const ALLOWED_CONFIRM_ACTIONS = [
   "record",
 ];
 const DEFAULT_CONFIRM_ACTIONS = ["pay", "delete", "send", "run"];
+const ALLOWED_VOICES = [
+  "marin",
+  "cedar",
+  "alloy",
+  "ash",
+  "ballad",
+  "coral",
+  "echo",
+  "sage",
+  "shimmer",
+  "verse",
+];
 const DEFAULT_SPEAK_INSTRUCTIONS =
-  "Reply in the language the user spoke (Telugu, English or mixed Telugu-English); keep spoken replies short.";
+  "You are Anika, a helpful interactive voice assistant. Converse naturally in the language the user spoke (Telugu, English or mixed Telugu-English), confirm actions briefly, and keep spoken replies concise.";
 
 const SARATHI_DEFAULTS = {
   speakReplies: true,
@@ -33,6 +45,10 @@ function isValidConfirmActions(value) {
   if (!Array.isArray(value)) return false;
   const allowed = new Set(ALLOWED_CONFIRM_ACTIONS);
   return value.every((item) => typeof item === "string" && allowed.has(item));
+}
+
+function isValidVoiceName(value) {
+  return typeof value === "string" && ALLOWED_VOICES.includes(value);
 }
 
 function applySarathiDefaults(config = {}) {
@@ -57,10 +73,9 @@ function applySarathiDefaults(config = {}) {
       typeof config.disableUpdates === "boolean"
         ? config.disableUpdates
         : SARATHI_DEFAULTS.disableUpdates,
-    voiceName:
-      typeof config.voiceName === "string" && config.voiceName
-        ? config.voiceName
-        : SARATHI_DEFAULTS.voiceName,
+    voiceName: isValidVoiceName(config.voiceName)
+      ? config.voiceName
+      : SARATHI_DEFAULTS.voiceName,
     language:
       typeof config.language === "string" && config.language
         ? config.language
@@ -92,11 +107,13 @@ function shouldAskForAction({
 
 module.exports = {
   ALLOWED_CONFIRM_ACTIONS,
+  ALLOWED_VOICES,
   DEFAULT_CONFIRM_ACTIONS,
   DEFAULT_SPEAK_INSTRUCTIONS,
   SARATHI_DEFAULTS,
   sanitizeConfirmActions,
   isValidConfirmActions,
+  isValidVoiceName,
   applySarathiDefaults,
   shouldAskForAction,
 };

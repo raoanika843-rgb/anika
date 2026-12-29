@@ -914,7 +914,7 @@ const korean = {
   "X11 input via xdotool.": "xdotool을 통해 X11 입력을 제어합니다.",
   "Install grim to capture your display.":
     "화면을 캡처하려면 grim을 설치하세요.",
-  "Drag to move Sarathi": "드래그하여 Sarathi 이동",
+  "Drag to move Anika": "드래그하여 Anika 이동",
   "Ask Opensky…": "Opensky에 요청하세요…",
   Command: "명령",
   Settings: "설정",
@@ -1111,8 +1111,11 @@ const korean = {
   "Speak replies": "음성으로 답변",
   "Hear replies in Telugu or English": "텔루구어 또는 영어로 답변 듣기",
   "Always listening": "항상 듣기",
-  "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.":
-    "Sarathi가 열릴 때마다 듣기를 시작합니다. OpenAI 스트리밍은 비용이 발생합니다.",
+  "Starts listening whenever Anika opens. Streaming to OpenAI costs money.":
+    "Anika가 열릴 때마다 듣기를 시작합니다. OpenAI 스트리밍은 비용이 발생합니다.",
+  "Reply voice": "답변 음성",
+  "Used when Anika speaks replies through OpenAI Realtime.":
+    "Anika가 OpenAI Realtime으로 음성 답변할 때 사용됩니다.",
   Autonomy: "자율 실행",
   "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
     "결제, 삭제, 전송 또는 프로그램 실행 전에는 계속 확인합니다. Stop/Esc는 항상 작동합니다.",
@@ -1925,7 +1928,7 @@ const simplifiedChinese = {
     "已找到 Hyprland 工具。请仅使用一台显示器。",
   "X11 input via xdotool.": "通过 xdotool 在 X11 中输入。",
   "Install grim to capture your display.": "请安装 grim 以截取屏幕画面。",
-  "Drag to move Sarathi": "拖动以移动 Sarathi",
+  "Drag to move Anika": "拖动以移动 Anika",
   "Ask Opensky…": "问问 Opensky…",
   Command: "指令",
   Settings: "设置",
@@ -2185,8 +2188,11 @@ const simplifiedChinese = {
   "Speak replies": "语音回复",
   "Hear replies in Telugu or English": "以泰卢固语或英语收听回复",
   "Always listening": "始终聆听",
-  "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.":
-    "每次打开 Sarathi 时自动开始聆听。向 OpenAI 传输音频会产生费用。",
+  "Starts listening whenever Anika opens. Streaming to OpenAI costs money.":
+    "每次打开 Anika 时自动开始聆听。向 OpenAI 传输音频会产生费用。",
+  "Reply voice": "回复语音",
+  "Used when Anika speaks replies through OpenAI Realtime.":
+    "Anika 通过 OpenAI Realtime 语音回复时使用。",
   Autonomy: "自主模式",
   "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
     "付款、删除、发送或运行程序前仍会询问。Stop/Esc 始终可用。",
@@ -3000,7 +3006,7 @@ const traditionalChinese = {
     "已找到 Hyprland 工具。請只使用一台顯示器。",
   "X11 input via xdotool.": "透過 xdotool 在 X11 中輸入。",
   "Install grim to capture your display.": "請安裝 grim 以擷取螢幕畫面。",
-  "Drag to move Sarathi": "拖曳以移動 Sarathi",
+  "Drag to move Anika": "拖曳以移動 Anika",
   "Ask Opensky…": "問問 Opensky…",
   Command: "指令",
   Settings: "設定",
@@ -3260,8 +3266,11 @@ const traditionalChinese = {
   "Speak replies": "語音回覆",
   "Hear replies in Telugu or English": "以泰盧固語或英語收聽回覆",
   "Always listening": "始終聆聽",
-  "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.":
-    "每次開啟 Sarathi 時自動開始聆聽。向 OpenAI 傳輸音訊會產生費用。",
+  "Starts listening whenever Anika opens. Streaming to OpenAI costs money.":
+    "每次開啟 Anika 時自動開始聆聽。向 OpenAI 傳輸音訊會產生費用。",
+  "Reply voice": "回覆語音",
+  "Used when Anika speaks replies through OpenAI Realtime.":
+    "Anika 透過 OpenAI Realtime 語音回覆時使用。",
   Autonomy: "自主模式",
   "Still asks before paying, deleting, sending or running programs. Stop/Esc always works.":
     "付款、刪除、傳送或執行程式前仍會詢問。Stop/Esc 始終可用。",

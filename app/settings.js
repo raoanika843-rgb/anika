@@ -29,6 +29,7 @@ const languageName = (id) => {
   const entry = prefs.languages.find((l) => l.id === id);
   return entry?.native || entry?.label || tr("Automatic");
 };
+const voiceLabel = (id) => (id ? id[0].toUpperCase() + id.slice(1) : "Marin");
 const askNames = {
   matters: "Moving, sending, buying, deleting",
   all: "Every click and keystroke",
@@ -454,10 +455,13 @@ const pages = {
           attempt((on) => set("speakReplies", on)),
         ),
       prefs.voice &&
+        prefs.speakReplies &&
+        section("replyVoice", tr("Reply voice"), voiceLabel(prefs.voiceName)),
+      prefs.voice &&
         toggles(
           tr("Always listening"),
           tr(
-            "Starts listening whenever Sarathi opens. Streaming to OpenAI costs money.",
+            "Starts listening whenever Anika opens. Streaming to OpenAI costs money.",
           ),
           prefs.alwaysListening,
           attempt((on) => set("alwaysListening", on)),
@@ -514,6 +518,33 @@ const pages = {
     };
     find.oninput();
     return [find, list];
+  },
+  replyVoice() {
+    const names = [
+      "marin",
+      "cedar",
+      "alloy",
+      "ash",
+      "ballad",
+      "coral",
+      "echo",
+      "sage",
+      "shimmer",
+      "verse",
+    ];
+    return [
+      choices(
+        tr("Reply voice"),
+        names.map((id) => ({
+          value: id,
+          title: voiceLabel(id),
+          badge: id === "marin" ? tr("Suggested") : "",
+        })),
+        prefs.voiceName || "marin",
+        attempt((voice) => set("voiceName", voice)),
+      ),
+      tip(tr("Used when Anika speaks replies through OpenAI Realtime.")),
+    ];
   },
   ask() {
     const never = prefs.reviewMode === "never";
@@ -773,6 +804,7 @@ const titles = {
   switch: ["Switch AI", "ai"],
   voice: ["Voice", "main"],
   language: ["Language", "voice"],
+  replyVoice: ["Reply voice", "voice"],
   ask: ["Ask before", "main"],
   access: ["Access", "main"],
   checks: ["Computer check", "access"],

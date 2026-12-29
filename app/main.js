@@ -901,7 +901,7 @@ async function checkForUpdates() {
   if (sarathi().disableUpdates) {
     end("notice", {
       title: tr("Updates are off"),
-      text: "Sarathi is your own build. Update it from your fork.",
+      text: "Anika is your own build. Update it from your fork.",
       right: { label: tr("OK"), act: "dismiss" },
     });
     return;
@@ -939,6 +939,7 @@ function change(name, value) {
       "localVoice",
       "voice",
       "speakReplies",
+      "voiceName",
       "shareControls",
       "oneWindow",
     ].includes(name)
@@ -986,6 +987,7 @@ function settings() {
     queueTasks: config.queueTasks === true,
     confirmActions: custom.confirmActions,
     speakReplies: custom.speakReplies,
+    voiceName: custom.voiceName,
     alwaysListening: custom.alwaysListening,
     shareControls: namesShared(),
     // Only these desktops can name their buttons, and not every AI gets them.

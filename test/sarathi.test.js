@@ -122,6 +122,10 @@ test("Sarathi defaults, sanitization, setOption validation, and Telugu language 
   assert.throws(() => setOption({}, "speakReplies", "yes"));
   assert.throws(() => setOption({}, "confirmActions", ["invalid"]));
   assert.throws(() => setOption({}, "maxParallelTasks", 3));
+  assert.equal(setOption({}, "voiceName", "coral").voiceName, "coral");
+  assert.throws(() => setOption({}, "voiceName", "invalid"));
+  assert.equal(applySarathiDefaults({ voiceName: "bad" }).voiceName, "marin");
+  assert.equal(applySarathiDefaults({ voiceName: "sage" }).voiceName, "sage");
 
   assert.equal(languageCode("te"), "te");
   assert.equal(whisperLanguage("te"), "te");
