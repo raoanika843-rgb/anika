@@ -5,10 +5,7 @@
     -apple-system, BlinkMacSystemFont, "SF Pro Display",
     "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
   --mono: ui-monospace, "SF Mono", Consolas, monospace;
-  --surface: linear-gradient(
-    var(--color-surface-top),
-    var(--color-surface-bottom)
-  );
+  --surface: var(--color-surface-solid);
 }
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   :root {
@@ -144,12 +141,7 @@ button svg {
   width: 16px;
 }
 .rnd.mic {
-  background: linear-gradient(
-    160deg,
-    var(--color-ice),
-    var(--color-sky) 60%,
-    var(--color-indigo)
-  );
+  background: var(--color-accent);
 }
 .rnd.stop {
   background: var(--color-primary);

@@ -308,7 +308,7 @@
 }
 .task-progress i {
   animation: anika-slide 1.2s var(--ease-out) infinite;
-  background: linear-gradient(90deg, var(--color-sky), var(--color-ice));
+  background: var(--color-ice);
   border-radius: var(--radius-pill);
   display: block;
   height: 100%;
